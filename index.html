@@ -9,11 +9,11 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800;900&family=DM+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&family=Pirata+One&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=photo-preview-1">
+    <link rel="stylesheet" href="styles.css?v=mobile-gallery-1">
     <script src="supabase-config.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.8/dist/umd/supabase.js" defer></script>
-    <script src="storefront-api.js" defer></script>
-    <script src="app.js?v=photo-preview-1" defer></script>
+    <script src="storefront-api.js?v=mobile-gallery-1" defer></script>
+    <script src="app.js?v=mobile-gallery-1" defer></script>
   </head>
   <body>
     <a class="skip-link" href="#main">Saltar al contenido</a>
@@ -230,6 +230,13 @@
       <button class="dialog-close" type="button" data-close-product aria-label="Cerrar detalle">×</button>
       <div class="product-dialog-image">
         <img id="dialogProductImage" src="" alt="">
+        <div class="product-mobile-gallery" id="productMobileGallery" hidden>
+          <div class="product-gallery-track" id="productGalleryTrack" role="region" aria-label="Fotos del producto" tabindex="0"></div>
+          <div class="product-gallery-controls" id="productGalleryControls" hidden>
+            <div class="product-gallery-dots" id="productGalleryDots" role="group" aria-label="Elegir foto del producto"></div>
+            <p id="productGalleryCount" role="status" aria-live="polite"></p>
+          </div>
+        </div>
       </div>
       <div class="product-dialog-copy">
         <p class="eyebrow eyebrow-dark" id="dialogProductCategory"></p>
@@ -237,7 +244,7 @@
         <p class="dialog-price" id="dialogProductPrice"></p>
         <p class="dialog-description" id="dialogProductDescription"></p>
         <fieldset class="size-fieldset"><legend id="variantLegend">Elige talla <span id="selectedSizeLabel">—</span></legend><div class="size-options" id="sizeOptions"></div></fieldset>
-        <button class="button button-dark add-to-bag" type="button" id="addToBag" disabled>Elige una talla</button>
+        <div class="product-dialog-actions"><button class="button button-dark add-to-bag" type="button" id="addToBag" disabled>Elige una talla</button></div>
       </div>
     </dialog>
 

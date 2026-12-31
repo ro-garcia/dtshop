@@ -29,6 +29,12 @@
   const sizeOptions = document.getElementById("sizeOptions");
   const addToBagButton = document.getElementById("addToBag");
   const dialogProductImage = document.getElementById("dialogProductImage");
+  const mobileGallery = document.getElementById('productMobileGallery');
+  const galleryTrack = document.getElementById('productGalleryTrack');
+  const galleryDots = document.getElementById('productGalleryDots');
+  const galleryControls = document.getElementById('productGalleryControls');
+  const galleryCount = document.getElementById('productGalleryCount');
+  let galleryPhotos = [], galleryIndex = 0, galleryScrollFrame;
   const catalogViewButtons = Array.from(document.querySelectorAll("[data-catalog-view]"));
   const instagramTrack = document.getElementById("instagramTrack");
   const instagramPrev = document.getElementById("instagramPrev");
@@ -340,6 +346,8 @@
     document.getElementById("variantLegend").firstChild.nodeValue = product.variantName === "talla" ? "Elige talla " : "Elige variante ";
     sizeOptions.innerHTML = product.variants.map((size) => '<button class="size-option" type="button" aria-pressed="false" data-size-choice="' + safeText(size) + '"' + (!product.preorder && product.stock < 1 ? ' disabled' : '') + '>' + safeText(size) + '</button>').join("");
     productDialog.showModal();
+    productDialog.scrollTop = 0;
+    syncGalleryPosition();
   }
   function setProductView() {
     const product = products[activeProduct];
@@ -347,7 +355,41 @@
     const showLook = activeCatalogView === "look" && Boolean(product.lookImage);
     dialogProductImage.src = showLook ? product.lookImage : product.image;
     dialogProductImage.alt = showLook ? product.lookAlt : "Foto de producto de Dirtytask: " + product.name;
+    const seen = new Set();
+    galleryPhotos = [{src: product.image, alt: 'Foto de producto: ' + product.name}, {src: product.lookImage, alt: product.lookAlt}, ...(product.images || [])].filter(photo => photo.src && !seen.has(photo.src) && seen.add(photo.src));
+    galleryIndex = showLook ? Math.max(0, galleryPhotos.findIndex(photo => photo.src === product.lookImage)) : 0;
+    galleryTrack.innerHTML = galleryPhotos.map((photo, index) => '<figure class="product-gallery-slide" role="group" aria-roledescription="diapositiva" aria-label="Foto ' + (index + 1) + ' de ' + galleryPhotos.length + '"><img src="' + safeText(photo.src) + '" alt="' + safeText(photo.alt) + '" loading="' + (index === galleryIndex ? 'eager' : 'lazy') + '" decoding="async" draggable="false"></figure>').join('');
+    galleryDots.innerHTML = galleryPhotos.map((_, index) => '<button type="button" data-gallery-index="' + index + '" aria-label="Ver foto ' + (index + 1) + '" aria-controls="productGalleryTrack" aria-pressed="false"><span aria-hidden="true"></span></button>').join('');
+    galleryControls.hidden = galleryPhotos.length < 2;
+    galleryTrack.tabIndex = galleryPhotos.length > 1 ? 0 : -1;
+    mobileGallery.hidden = !galleryPhotos.length;
+    updateGalleryControls(); syncGalleryPosition();
   }
+  function updateGalleryControls() {
+    galleryCount.textContent = (galleryIndex + 1) + ' / ' + galleryPhotos.length;
+    galleryDots.querySelectorAll('button').forEach(button => button.setAttribute('aria-pressed', String(Number(button.dataset.galleryIndex) === galleryIndex)));
+  }
+  function syncGalleryPosition() {
+    galleryTrack.scrollTo({left: galleryIndex * galleryTrack.clientWidth, behavior: 'instant'});
+  }
+  function goToGalleryPhoto(index) {
+    galleryIndex = Math.max(0, Math.min(index, galleryPhotos.length - 1));
+    updateGalleryControls();
+    galleryTrack.scrollTo({left: galleryIndex * galleryTrack.clientWidth, behavior: prefersReducedMotion.matches ? 'instant' : 'smooth'});
+  }
+  galleryDots.addEventListener('click', e => { const button = e.target.closest('[data-gallery-index]'); if (button) goToGalleryPhoto(Number(button.dataset.galleryIndex)); });
+  galleryTrack.addEventListener('scroll', () => {
+    cancelAnimationFrame(galleryScrollFrame);
+    galleryScrollFrame = requestAnimationFrame(() => {
+      if (!productDialog.open || !galleryTrack.clientWidth) return;
+      galleryIndex = Math.max(0, Math.min(galleryPhotos.length - 1, Math.round(galleryTrack.scrollLeft / galleryTrack.clientWidth))); updateGalleryControls();
+    });
+  }, {passive: true});
+  galleryTrack.addEventListener('keydown', e => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+    e.preventDefault(); goToGalleryPhoto(e.key === 'Home' ? 0 : e.key === 'End' ? galleryPhotos.length - 1 : galleryIndex + (e.key === 'ArrowRight' ? 1 : -1));
+  });
+  window.addEventListener('resize', () => { if (productDialog.open) syncGalleryPosition(); });
   document.querySelectorAll("[data-open-product]").forEach((button) => button.addEventListener("click", () => openProduct(button.dataset.openProduct)));
   document.querySelector("[data-close-product]").addEventListener("click", () => productDialog.close());
   sizeOptions.addEventListener("click", (event) => {

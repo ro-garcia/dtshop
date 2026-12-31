@@ -61,7 +61,8 @@ window.storefrontApi = (() => {
           description: row.description || '', priceCents, price: priceCents / 100,
           stock: Math.max(0, Number(row.stock) || 0), published: row.published, preorder: row.preorder,
           variantName: row.variant_label || 'talla', variantRecords: variants, variants: variants.map(variant => variant.label),
-          image: media('product') || 'assets/dirtytask-logo.png', lookImage: media('look'), lookAlt: 'Look para ' + row.name};
+          image: media('product') || 'assets/dirtytask-logo.png', lookImage: media('look'), lookAlt: 'Look para ' + row.name,
+          images: (row.product_media || []).filter(photo => photo.storage_key).map(photo => ({src: imageUrl(photo.storage_key), alt: (photo.kind === 'look' ? 'Look para ' : 'Foto de producto: ') + row.name}))};
       });
       const productIds = new Set(products.map(product => product.id));
       return {products, categories, settings: {currency: settings.currency,
