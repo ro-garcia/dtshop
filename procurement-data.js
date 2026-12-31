@@ -94,7 +94,21 @@
         assignedQty: lines.reduce((s, l) => s + l.assignedQty, 0), remainingQty: lines.reduce((s, l) => s + l.remainingQty, 0) };
     }).filter(p => p.remainingQty > 0);
   }
-  const api = Object.freeze({ integer, amount, estimate, distribute, purchaseCosts, quoteCosts, pendingImportPurchases });
+  function importProgress(packages) {
+    const counts = { purchased: 0, miami: 0, transit: 0, guatemala: 0 };
+    for (const p of packages) {
+      if (!Object.hasOwn(counts, p.state)) throw Error('El estado de un paquete no es válido. Actualiza las importaciones.');
+      counts[p.state]++;
+    }
+    const active = Object.keys(counts).filter(k => counts[k] > 0);
+    return { state: active.length === 0 ? 'empty' : active.length === 1 ? active[0] : 'mixed', counts, total: packages.length };
+  }
+  function importStateMatches(progress, filter) {
+    if (filter === 'all') return true;
+    if (filter === 'empty' || filter === 'mixed') return progress.state === filter;
+    return Object.hasOwn(progress.counts, filter) && progress.counts[filter] > 0;
+  }
+  const api = Object.freeze({ integer, amount, estimate, distribute, purchaseCosts, quoteCosts, pendingImportPurchases, importProgress, importStateMatches });
   if (typeof module === 'object' && module.exports) module.exports = api;
   else host.ProcurementData = api;
 })(typeof window === 'object' ? window : globalThis);

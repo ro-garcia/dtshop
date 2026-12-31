@@ -10,7 +10,8 @@
   const states = { draft: 'Borrador', confirmed: 'Confirmado', discarded: 'Descartado', cancelled: 'Cancelado', purchased: 'Comprado', miami: 'En Miami', transit: 'En tránsito a Guatemala', guatemala: 'Recibido en Guatemala' };
   const actions = { save_quote: 'Cotización guardada', confirm_quote: 'Encargo confirmado', discard_quote: 'Borrador descartado', cancel_quote: 'Encargo cancelado', create_purchase: 'Compra registrada', create_import: 'Importación registrada', add_package: 'Paquete agregado', package_event: 'Avance de paquete', import_cost: 'Factura y reparto de transporte', finish_line: 'Entrega / ingreso de inventario' };
   actions.cancel_quote = 'Cancelación solicitada'; actions.cancel_confirmed = 'Encargo cancelado';
-  let snapshot = null, ready = false, busy = false, revision = 0, tab = 'summary', search = '', importSearch = '', filter = 'all', model = null;
+  let snapshot = null, ready = false, busy = false, revision = 0, tab = 'summary', search = '', importSearch = '', importStateFilter = 'all', filter = 'all', model = null;
+  const importStateLabels = { empty: 'Sin paquetes', purchased: 'Comprado', miami: 'En Miami', transit: 'En tránsito a Guatemala', guatemala: 'Recibido en Guatemala', mixed: 'Estados mixtos' };
   const openCards = new Set();
   const dialog = document.createElement('dialog'); dialog.className = 'proc-dialog'; dialog.setAttribute('aria-labelledby', 'procDialogTitle');
   dialog.innerHTML = '<header><h2 id="procDialogTitle"></h2><button type="button" data-proc-close aria-label="Cerrar formulario">×</button></header><form class="proc-form"><div id="procFields"></div><p role="alert" id="procError"></p><div class="proc-actions"><button type="submit" class="admin-button admin-button-dark" id="procSubmit">Guardar</button><button type="button" class="admin-button admin-button-quiet" data-proc-close>Volver</button></div></form>';
@@ -40,6 +41,12 @@
       const advance = D.estimate(q.body).advance;
       contents = row('Anticipo acordado', (q.body.deposit_type === 'percent' ? (Number(q.body.deposit_value) / 100) + '% · ' : '') + money(advance)) + contents;
     }
+    if (snapshot.imports.some(i => i.id === id)) {
+      const progress = D.importProgress(snapshot.packages.filter(p => p.import_id === id));
+      const short = { purchased: 'por llegar', miami: 'en Miami', transit: 'en tránsito', guatemala: 'en Guatemala' };
+      const breakdown = progress.state === 'mixed' ? Object.entries(progress.counts).filter(([, n]) => n > 0).map(([k, n]) => `${n} ${short[k]}`).join(' · ') : '';
+      meta = `<span class="proc-import-meta"><span class="proc-import-progress"><span class="proc-import-state proc-import-state-${progress.state}" data-import-status="${progress.state}">${esc(importStateLabels[progress.state])}</span>${breakdown ? `<span class="proc-import-breakdown">${esc(breakdown)}</span>` : ''}</span>${meta}</span>`;
+    }
     return `<details class="proc-card" data-proc-card="${esc(id)}"${openCards.has(id) ? ' open' : ''}><summary><h2>${esc(heading)}</h2>${meta}</summary><div class="proc-panel">${contents}</div></details>`;
   }
   function quoteLocation(q) {
@@ -68,7 +75,8 @@
       const packages = snapshot.packages.filter(p => p.import_id === i.id);
       const lines = contentForImport(i.id).map(c => snapshot.lines.find(l => l.id === c.line_id));
       const text = [i.reference, i.carrier, ...packages.map(p => p.tracking), ...lines.map(l => titleLine(l))].join(' ').toLocaleLowerCase('es');
-      card.hidden = Boolean(importSearch && !text.includes(importSearch)); if (!card.hidden) shown++;
+      const progress = D.importProgress(packages);
+      card.hidden = Boolean(importSearch && !text.includes(importSearch)) || !D.importStateMatches(progress, importStateFilter); if (!card.hidden) shown++;
     }
     root.querySelector('#procImportEmpty').hidden = !cards.length || shown > 0;
   }
@@ -111,7 +119,7 @@
         const packages = snapshot.packages.filter(p => p.import_id === i.id), quantity = contentForImport(i.id).reduce((s, c) => s + Number(c.qty), 0);
         const late = i.expected_on && i.expected_on < today() && (!packages.length || packages.some(p => p.state !== 'guatemala'));
         const equivalent = i.weight_base_cents != null && Number(i.rate_cents) > 0 ? Number(i.weight_base_cents) / Number(i.rate_cents) : null;
-        return card(i.id, i.reference + ' · ' + i.carrier, `<span class="proc-badge">${i.mode === 'air' ? 'Aéreo' : 'Económico'} · ${packages.length} paquetes</span>`, `<p class="${late ? 'proc-warning' : 'proc-meta'}">Llegada estimada: ${esc(i.expected_on || 'Sin fecha')} ${late ? '· Atrasada' : ''} · ${quantity} artículos</p>${row('Transporte real', i.freight_cents == null ? 'Pendiente' : money(i.freight_cents))}${row('Libras informadas', i.reported_lb == null ? 'No disponibles' : i.reported_lb + ' lb')}${equivalent != null ? row('Equivalente por tarifa · estimación', equivalent.toFixed(3) + ' lb') : ''}${i.weight_note ? `<p class="proc-meta">${esc(i.weight_note)}</p>` : ''}<div class="proc-actions">${button('package', 'Agregar paquete y contenido', i.id)}${button('cost', 'Factura y reparto de transporte', i.id)}${button('pay_import', 'Proponer pago de transporte', i.id, 'finance')}</div>${packages.map(p => `<div class="proc-package"><strong>Tracking ${esc(p.tracking)}</strong><p>${esc(states[p.state])} · ${esc(p.event_on)} · fecha real</p><p class="proc-meta">${snapshot.contents.filter(c => c.package_id === p.id).map(c => `${c.qty} × ${titleLine(snapshot.lines.find(l => l.id === c.line_id))}`).map(esc).join('<br>')}</p>${p.state !== 'guatemala' ? button('advance', 'Registrar siguiente avance', p.id) : ''}</div>`).join('')}${snapshot.allocations.filter(a => a.import_id === i.id).map(a => row('Flete · ' + titleLine(snapshot.lines.find(l => l.id === a.line_id)), money(a.amount_cents))).join('')}${row('Transporte pagado', money(paid('import', i.id)))}${paymentHistory('import', i.id)}${history([i.id, ...packages.map(p => p.id)])}`);
+        return card(i.id, i.reference + ' · ' + i.carrier, `<span class="proc-badge">${i.mode === 'air' ? 'Aéreo' : 'Económico'} · ${packages.length} ${packages.length === 1 ? 'paquete' : 'paquetes'}</span>`, `<p class="${late ? 'proc-warning' : 'proc-meta'}">Llegada estimada: ${esc(i.expected_on || 'Sin fecha')} ${late ? '· Atrasada' : ''} · ${quantity} artículos</p>${row('Transporte real', i.freight_cents == null ? 'Pendiente' : money(i.freight_cents))}${row('Libras informadas', i.reported_lb == null ? 'No disponibles' : i.reported_lb + ' lb')}${equivalent != null ? row('Equivalente por tarifa · estimación', equivalent.toFixed(3) + ' lb') : ''}${i.weight_note ? `<p class="proc-meta">${esc(i.weight_note)}</p>` : ''}<div class="proc-actions">${button('package', 'Agregar paquete y contenido', i.id)}${button('cost', 'Factura y reparto de transporte', i.id)}${button('pay_import', 'Proponer pago de transporte', i.id, 'finance')}</div>${packages.map(p => `<div class="proc-package"><strong>Tracking ${esc(p.tracking)}</strong><p>${esc(states[p.state])} · ${esc(p.event_on)} · fecha real</p><p class="proc-meta">${snapshot.contents.filter(c => c.package_id === p.id).map(c => `${c.qty} × ${titleLine(snapshot.lines.find(l => l.id === c.line_id))}`).map(esc).join('<br>')}</p>${p.state !== 'guatemala' ? button('advance', 'Registrar siguiente avance', p.id) : ''}</div>`).join('')}${snapshot.allocations.filter(a => a.import_id === i.id).map(a => row('Flete · ' + titleLine(snapshot.lines.find(l => l.id === a.line_id)), money(a.amount_cents))).join('')}${row('Transporte pagado', money(paid('import', i.id)))}${paymentHistory('import', i.id)}${history([i.id, ...packages.map(p => p.id)])}`);
       }).join('') || '<div class="proc-empty">Crea una importación y agrega paquetes con su tracking y artículos.</div>'}`;
     }
     if (tab === 'quotes' && root.querySelector('.proc-empty')) root.querySelector('.proc-empty').textContent = 'Registra un encargo directo si ya está acordado, o crea una cotización para evaluarlo primero.';
@@ -122,7 +130,7 @@
   }
   function attachImportSearch() {
     if (tab !== 'imports' || !snapshot) return;
-    root.insertAdjacentHTML('afterbegin', `<div class="proc-toolbar"><label class="admin-search"><span aria-hidden="true">⌕</span><input id="procImportSearch" type="search" aria-label="Buscar importaciones" placeholder="Tracking, cliente, transportista o referencia" value="${esc(importSearch)}"></label></div><p id="procImportEmpty" class="proc-empty" hidden>No encontramos una importación con esos datos.</p>`);
+    root.insertAdjacentHTML('afterbegin', `<div class="proc-toolbar"><label class="admin-search"><span aria-hidden="true">⌕</span><input id="procImportSearch" type="search" aria-label="Buscar importaciones" placeholder="Tracking, cliente, transportista o referencia" value="${esc(importSearch)}"></label><label class="proc-import-state-filter">Estado de los paquetes<select id="procImportState" aria-label="Filtrar importaciones por estado">${[['all', 'Todos los estados'], ...Object.entries(importStateLabels)].map(([key, label]) => `<option value="${key}"${key === importStateFilter ? ' selected' : ''}>${esc(label)}</option>`).join('')}</select></label></div><p class="proc-meta">El filtro incluye importaciones que tengan al menos un paquete en ese estado.</p><p id="procImportEmpty" class="proc-empty" hidden>No encontramos una importación con esos datos o estado.</p>`);
     filterImports();
   }
   function paymentHistory(type, id) {
@@ -222,6 +230,7 @@
       fields.insertAdjacentHTML('afterbegin', `<p class="proc-preview">Compra ${esc(pending.purchase.reference)} · ${esc(pending.purchase.supplier)}. Después de crear la importación podrás registrar el tracking y su contenido.</p>`);
       return;
     }
+    importSearch = ''; importStateFilter = 'all';
     openAction('package', importId);
     const quantities = new Map(pending.lines.map(l => [l.id, l.remainingQty]));
     fields.querySelectorAll('[data-package-line]').forEach(el => { el.querySelector('input').value = quantities.get(el.dataset.packageLine) || 0; });
@@ -352,7 +361,7 @@
       dialog.close(); model = null; fields.replaceChildren(); busy = false;
       if (action === 'save_quote') { tab = 'quotes'; openCards.add(result); }
       if (action === 'create_purchase') tab = 'purchases';
-      if (action === 'create_import') { tab = 'imports'; openCards.add(result); }
+      if (action === 'create_import') { tab = 'imports'; importSearch = ''; importStateFilter = 'all'; openCards.add(result); }
       await load();
       if (action === 'create_import' && current.pendingPurchaseId && ready) { openPurchaseImport(current.pendingPurchaseId, result); return; }
       if (ready) note(result?.pending || action === 'cancel_quote' && window.adminIdentity?.role !== 'admin' ? 'Solicitud enviada. No modifica saldos hasta su aprobación en Contabilidad.' : 'Registro guardado.');
@@ -377,7 +386,10 @@
     const visible = snapshot.quotes.filter(q => (filter === 'all' || q.state === filter) && [q.reference, q.body.customer, q.body.phone, ...q.body.lines.map(l => l.name)].join(' ').toLocaleLowerCase('es').includes(search));
     root.querySelector('#procQuoteList').innerHTML = visible.map(quoteCard).join('') || '<div class="proc-empty">No encontramos ese encargo.</div>';
   });
-  root.addEventListener('change', e => { if (e.target.id === 'procFilter') { filter = e.target.value; render(); } });
+  root.addEventListener('change', e => {
+    if (e.target.id === 'procFilter') { filter = e.target.value; render(); }
+    if (e.target.id === 'procImportState') { importStateFilter = e.target.value; filterImports(); }
+  });
   document.querySelector('#procurementNav').addEventListener('click', e => { const b = e.target.closest('[data-proc-tab]'); if (b) { tab = b.dataset.procTab; render(); } });
   dialog.addEventListener('click', e => {
     if (e.target.closest('[data-proc-close]') && !busy) { const reload = model?.directStarted; dialog.close(); model = null; fields.replaceChildren(); if (reload) load(); return; }
@@ -410,6 +422,7 @@
   document.addEventListener('procurement:navigate', event => {
     if (!window.adminIdentity || !['summary', 'quotes', 'purchases', 'imports'].includes(event.detail?.tab)) return;
     tab = event.detail.tab;
+    if (tab === 'imports' && event.detail.id) { importSearch = ''; importStateFilter = 'all'; }
     if (event.detail.id) openCards.add(event.detail.id);
     document.querySelector('[data-view="procurement"]').click(); render();
     const item = [...root.querySelectorAll('[data-proc-card]')].find(el => el.dataset.procCard === event.detail.id);
@@ -418,7 +431,7 @@
   document.addEventListener('finance:changed', () => { if (window.adminIdentity && !busy) load(); });
   document.addEventListener('dirtytask:auth', e => {
     revision++; busy = false; ready = false; snapshot = null; model = null; openCards.clear(); search = ''; filter = 'all'; tab = 'summary';
-    importSearch = '';
+    importSearch = ''; importStateFilter = 'all';
     if (dialog.open) dialog.close(); fields.replaceChildren(); error.textContent = ''; note(''); render();
     if (e.detail) load();
   });

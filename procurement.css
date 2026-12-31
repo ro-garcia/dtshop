@@ -18,6 +18,19 @@
 .proc-card>summary small {display:block;font-weight:400;margin-top:5px;color:var(--admin-muted);}
 .proc-card>.proc-panel {border-top:0;}
 .proc-badge {font:10px var(--admin-mono);padding:6px 8px;background:var(--admin-paper);color:var(--admin-ink);}
+.proc-card>summary h2 {overflow-wrap:anywhere;}
+.proc-import-meta {display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap;min-width:0;max-width:100%;}
+.proc-import-progress {display:grid;justify-items:end;gap:5px;min-width:0;max-width:100%;}
+.proc-import-state {display:inline-flex;align-items:center;gap:7px;padding:7px 10px;border-radius:3px;font:500 11px/1.4 var(--admin-mono);}
+.proc-import-state::before {content:'';width:6px;height:6px;flex-shrink:0;border-radius:50%;background:currentColor;}
+.proc-import-state-empty,.proc-import-state-purchased {color:#53554c;background:#eeeee8;}
+.proc-import-state-miami {color:#244c80;background:#e8f1fd;}
+.proc-import-state-transit {color:#7b4b00;background:#fff1d6;}
+.proc-import-state-guatemala {color:#225e36;background:#e8f4eb;}
+.proc-import-state-mixed {color:#60418a;background:#f0e9fb;}
+.proc-import-breakdown {font-size:11px;line-height:1.5;color:var(--admin-muted);text-align:right;overflow-wrap:anywhere;}
+.proc-import-state-filter {display:grid;gap:5px;font-size:11px;flex:0 1 260px;min-width:0;}
+.proc-import-state-filter select {width:100%;}
 .proc-warning {color:#a62b19;}
 .proc-metrics {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:16px 0;}
 .proc-metrics article {padding:18px;background:var(--admin-white);border:1px solid var(--admin-line);}
@@ -84,3 +97,4 @@
 .proc-stats-table .text-button {font-size:12px;}
 @media(max-width:700px){.proc-stats-kpis {grid-template-columns:repeat(2,minmax(0,1fr));}.proc-stats-filters {align-items:stretch;}.proc-stats-filters label {flex:1;min-width:140px;}.proc-stats-filters input {width:100%;font-size:16px;}.proc-stats-filters button {flex:1;}.proc-stat-kpi {padding:14px;}.proc-stat-kpi>span {font-size:9px;}#procurementStats .proc-row {flex-wrap:wrap;}.proc-stat-kpi>strong {font-size:27px;}}
 @media(max-width:480px){.proc-stats-kpis {grid-template-columns:1fr;}}
+@media(max-width:700px){.proc-import-state-filter {flex-basis:100%;}.proc-import-meta {width:100%;}.proc-import-progress {justify-items:start;flex:1;}.proc-import-breakdown {text-align:left;}}
