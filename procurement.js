@@ -21,12 +21,15 @@
   const today = () => snapshot?.today || window.Accounting.today();
   const row = (name, value) => `<div class="proc-row"><span>${esc(name)}</span><strong>${esc(value)}</strong></div>`;
   const metrics = items => `<div class="proc-metrics">${items.map(([name, value]) => `<article><span>${esc(name)}</span><strong>${esc(value)}</strong></article>`).join('')}</div>`;
-  const button = (action, label, id = '', permission = 'ops') => `<button type="button" class="admin-button admin-button-quiet" data-proc-action="${action}" data-id="${esc(id)}"${!ready || busy || (permission === 'ops' ? !ops() : permission === 'finance' ? !finance() : false) ? ' disabled' : ''}>${esc(label)}</button>`;
+  function button(action, label, id = '', permission = 'ops') {
+    const shortcut = action === 'new_quote' ? button('new_direct', '＋ Nuevo encargo directo') : '';
+    return shortcut + `<button type="button" class="admin-button ${action === 'new_direct' ? 'admin-button-dark' : 'admin-button-quiet'}" data-proc-action="${action}" data-id="${esc(id)}"${!ready || busy || (permission === 'ops' ? !ops() : permission === 'finance' ? !finance() : false) ? ' disabled' : ''}>${esc(label)}</button>`;
+  }
   const quote = id => snapshot.quotes.find(q => q.id === id);
   const purchaseLines = id => snapshot.lines.filter(l => l.purchase_id === id);
   const paid = (type, id) => snapshot.payments.filter(p => p[type + '_id'] === id).reduce((s, p) => s + Number(p.invoice_cents), 0);
   const reimbursed = id => snapshot.repayments.filter(p => p.payment_id === id).reduce((s, p) => s + Number(p.amount_cents), 0);
-  const titleLine = l => `${l.name} · ${l.quote_id ? quote(l.quote_id)?.body.customer || 'Cliente' : 'Inventario propio'}`;
+  const titleLine = l => `${l.name} · ${l.quote_id ? quote(l.quote_id)?.body.customer || 'Cliente' : l.product_id ? 'Inventario propio' : 'Inventario interno · sin catálogo'}`;
   const contentForImport = id => snapshot.contents.filter(c => snapshot.packages.some(p => p.id === c.package_id && p.import_id === id));
   const requestsForQuote = q => snapshot.requests.filter(r => r.payload?.sale_id === q.sale_id || r.payload?.quote_id === q.id);
   function note(text, failed = false) { status.textContent = text; status.dataset.state = failed ? 'error' : 'quiet'; }
@@ -108,6 +111,7 @@
         return card(i.id, i.reference + ' · ' + i.carrier, `<span class="proc-badge">${i.mode === 'air' ? 'Aéreo' : 'Económico'} · ${packages.length} paquetes</span>`, `<p class="${late ? 'proc-warning' : 'proc-meta'}">Llegada estimada: ${esc(i.expected_on || 'Sin fecha')} ${late ? '· Atrasada' : ''} · ${quantity} artículos</p>${row('Transporte real', i.freight_cents == null ? 'Pendiente' : money(i.freight_cents))}${row('Libras informadas', i.reported_lb == null ? 'No disponibles' : i.reported_lb + ' lb')}${equivalent != null ? row('Equivalente por tarifa · estimación', equivalent.toFixed(3) + ' lb') : ''}${i.weight_note ? `<p class="proc-meta">${esc(i.weight_note)}</p>` : ''}<div class="proc-actions">${button('package', 'Agregar paquete y contenido', i.id)}${button('cost', 'Factura y reparto de transporte', i.id)}${button('pay_import', 'Proponer pago de transporte', i.id, 'finance')}</div>${packages.map(p => `<div class="proc-package"><strong>Tracking ${esc(p.tracking)}</strong><p>${esc(states[p.state])} · ${esc(p.event_on)} · fecha real</p><p class="proc-meta">${snapshot.contents.filter(c => c.package_id === p.id).map(c => `${c.qty} × ${titleLine(snapshot.lines.find(l => l.id === c.line_id))}`).map(esc).join('<br>')}</p>${p.state !== 'guatemala' ? button('advance', 'Registrar siguiente avance', p.id) : ''}</div>`).join('')}${snapshot.allocations.filter(a => a.import_id === i.id).map(a => row('Flete · ' + titleLine(snapshot.lines.find(l => l.id === a.line_id)), money(a.amount_cents))).join('')}${row('Transporte pagado', money(paid('import', i.id)))}${paymentHistory('import', i.id)}${history([i.id, ...packages.map(p => p.id)])}`);
       }).join('') || '<div class="proc-empty">Crea una importación y agrega paquetes con su tracking y artículos.</div>'}`;
     }
+    if (tab === 'quotes' && root.querySelector('.proc-empty')) root.querySelector('.proc-empty').textContent = 'Registra un encargo directo si ya está acordado, o crea una cotización para evaluarlo primero.';
     attachImportSearch();
   }
   function attachImportSearch() {
@@ -150,6 +154,21 @@
   function quoteLine(l = {}) {
     return `<fieldset class="proc-line proc-quote-line" data-line-id="${esc(l.id || crypto.randomUUID())}"><legend>Artículo · valores por unidad</legend><div class="proc-fields">${input('Nombre', 'line_name', l.name, { required: true, length: 110 })}${input('Talla / variante', 'variant', l.variant, { length: 40 })}${input('Cantidad', 'qty', l.qty || 1, { type: 'number', min: 1, max: 10000, required: true })}${input('Enlace de referencia (opcional)', 'url', l.url, { type: 'url', length: 1000, wide: true })}${moneyInput('Precio al cliente · Q', 'price', decimal(l.price_cents))}${moneyInput('Compra estimada · Q', 'buy', decimal(l.buy_cents))}${moneyInput('Flete estimado · Q', 'freight', decimal(l.freight_cents))}${moneyInput('Otros costos · Q', 'other', decimal(l.other_cents ?? 0))}${moneyInput('Reserva de imprevistos · Q', 'buffer', decimal(l.buffer_cents ?? 0))}</div><button type="button" class="text-button" data-remove-proc-line>Quitar artículo</button></fieldset>`;
   }
+  function foldDirectCosts(line) {
+    if (!line || line.dataset.directCosts) return;
+    line.dataset.directCosts = 'true';
+    const details = document.createElement('details');
+    details.innerHTML = '<summary>Costos estimados (opcional)</summary><div class="proc-fields"></div>';
+    for (const name of ['buy', 'freight', 'other', 'buffer']) details.querySelector('.proc-fields').append(line.querySelector(`[name="${name}"]`).closest('label'));
+    line.insertBefore(details, line.querySelector('[data-remove-proc-line]'));
+  }
+  function syncManualFields() {
+    fields.querySelectorAll('.proc-buy-line').forEach(line => {
+      const extra = line.querySelector('[data-manual-item]'); if (!extra) return;
+      extra.hidden = line.querySelector('[name="destination"]').value !== 'manual';
+      extra.querySelectorAll('input').forEach(i => { i.disabled = extra.hidden; });
+    });
+  }
   function quoteBody() {
     const value = n => form.elements.namedItem(n)?.value || '';
     return { customer: value('customer').trim(), phone: value('phone').trim(), price_mode: value('price_mode'), deposit_type: value('deposit_type'), deposit_value: D.amount(value('deposit_value')),
@@ -162,27 +181,42 @@
     const preview = fields.querySelector('#procEstimate'); if (!preview) return;
     try {
       const e = D.estimate(quoteBody());
+      if (model?.kind === 'direct') {
+        preview.textContent = `Precio acordado ${money(e.total)} · Anticipo acordado ${money(e.advance)}. Registrar el encargo no registra un cobro ni una compra. Los costos pueden completarse después.`;
+        return;
+      }
       preview.textContent = e.incomplete ? `Estimación incompleta. Precio identificado ${money(e.total)}; costos identificados ${money(e.cost)}. Completa los costos para evaluar el margen.` : `Precio ${money(e.total)} · Costo ${money(e.cost)} · Reserva ${money(e.reserve)} · Margen con reserva ${money(e.conservative)} (${e.percent == null ? 'sin porcentaje' : e.percent.toFixed(1) + '% sobre venta'}) · Anticipo propuesto ${money(e.advance)} · Fondos adicionales previstos ${money(e.funding)}. Supone cubrir todo antes del saldo. No incluye gastos generales ni impuestos no cargados.`;
     } catch (e) { preview.textContent = e.message; }
   }
   function purchaseLine() {
-    const options = [];
+    const options = snapshot.manual_items_enabled ? [['manual', 'Artículo nuevo · inventario interno']] : [];
     for (const q of snapshot.quotes.filter(q => q.state === 'confirmed')) for (const l of q.body.lines) {
       const used = snapshot.lines.filter(x => x.quote_id === q.id && x.quote_line_id === l.id).reduce((s, x) => s + Number(x.qty), 0);
       if (used < Number(l.qty)) options.push([`quote:${q.id}:${l.id}`, `${q.body.customer} · ${l.name} ${l.variant || ''} · faltan ${Number(l.qty) - used}`]);
     }
     for (const p of snapshot.products) options.push(['stock:' + p.id, 'Inventario propio · ' + p.name]);
-    return `<fieldset class="proc-line proc-buy-line"><legend>Artículo de la compra</legend><div class="proc-fields">${select('Destino', 'destination', options)}${input('Cantidad', 'qty', 1, { type: 'number', min: 1, max: 10000, required: true })}${moneyInput('Costo total de estas unidades · moneda de factura', 'cost', '', true)}</div><button class="text-button" type="button" data-remove-proc-line>Quitar artículo</button></fieldset>`;
+    return `<fieldset class="proc-line proc-buy-line"><legend>Artículo de la compra</legend><div class="proc-fields">${select('Destino', 'destination', options)}${input('Cantidad', 'qty', 1, { type: 'number', min: 1, max: 10000, required: true })}${moneyInput('Costo total de estas unidades · moneda de factura', 'cost', '', true)}</div>${snapshot.manual_items_enabled ? `<div class="proc-fields" data-manual-item>${input('Nombre del artículo nuevo', 'manual_name', '', { required: true, length: 100 })}${input('Talla / variante (opcional)', 'manual_variant', '', { length: 40 })}</div>` : ''}<button class="text-button" type="button" data-remove-proc-line>Quitar artículo</button></fieldset>`;
   }
   function openAction(action, id) {
     if (!ready || busy) return;
     if (action.startsWith('tab_')) { tab = action.slice(4); render(); return; }
     if (action === 'approvals') { document.querySelector('[data-view="accounting"]').click(); document.querySelector('[data-cash-tab="approvals"]').click(); return; }
     const q = quote(id);
-    if (['new_quote', 'edit_quote'].includes(action)) {
+    if (['new_quote', 'edit_quote', 'new_direct'].includes(action)) {
       const b = q?.body || { customer: '', phone: '', price_mode: 'closed', deposit_type: 'percent', deposit_value: 3000, notes: '', lines: [] };
       show('quote', q?.id, 'Cotización en borrador', `<p class="proc-meta">Los costos vacíos quedan pendientes. Guardar este borrador no crea ventas, cobros, compras ni stock. Todos los precios y costos son por unidad en GTQ.</p><div class="proc-fields">${input('Cliente (opcional en borrador)', 'customer', b.customer, { length: 100 })}${input('Teléfono', 'phone', b.phone, { length: 40 })}${select('Precio propuesto', 'price_mode', [['closed', 'Cerrado'], ['open', 'Abierto']], b.price_mode)}${select('Tipo de anticipo', 'deposit_type', [['percent', 'Porcentaje'], ['amount', 'Monto en Q']], b.deposit_type)}${moneyInput('Anticipo propuesto · % o Q según el tipo', 'deposit_value', decimal(b.deposit_value), true)}${textArea('Notas y costos no incluidos', 'notes', b.notes)}</div><div id="procQuoteLines">${b.lines.length ? b.lines.map(quoteLine).join('') : quoteLine()}</div><button type="button" class="admin-button admin-button-quiet" data-add-quote-line>＋ Otro artículo</button><div class="proc-preview" id="procEstimate" aria-live="polite"></div>`, 'Guardar borrador');
       model.expected = q?.revision; updateEstimate();
+      if (action === 'new_direct') {
+        model.kind = 'direct'; model.confirmKey = crypto.randomUUID();
+        dialog.querySelector('#procDialogTitle').textContent = 'Nuevo encargo directo';
+        dialog.querySelector('#procSubmit').textContent = 'Registrar encargo';
+        fields.querySelector('p').textContent = 'Para compras ya acordadas con el cliente. Completa cliente, artículos, precio y anticipo; podrás registrar costos y pagos después.';
+        form.elements.namedItem('customer').required = true;
+        fields.querySelector('label:has([name="customer"])').firstChild.textContent = 'Cliente';
+        fields.querySelector('.proc-fields').insertAdjacentHTML('beforeend', dateField());
+        fields.querySelectorAll('.proc-quote-line').forEach(foldDirectCosts);
+        updateEstimate();
+      }
     } else if (['confirm', 'discard', 'cancel'].includes(action)) {
       const e = D.estimate(q.body);
       show(action, id, { confirm: 'Revisar antes de proceder', discard: 'Descartar borrador', cancel: 'Cancelar encargo' }[action], `<p><strong>${esc(q.reference)} · ${esc(q.body.customer || 'Sin cliente')}</strong></p>${row('Precio propuesto', money(e.total))}${row('Margen estimado con reserva', e.incomplete ? 'Incompleto: faltan costos' : money(e.conservative))}<p class="proc-meta">${action === 'confirm' ? 'Confirma el precio y el anticipo acordados. Se crea una venta vinculada; no se cobra ni se compra automáticamente.' : action === 'cancel' ? 'Se conserva lo cobrado y se elimina el saldo no cobrado. Las devoluciones se proponen por separado. Encargos con compras o mensajería requieren resolver primero esos registros.' : 'Se conservará el borrador descartado en el historial.'}</p><div class="proc-fields">${dateField()}${textArea('Motivo / acuerdo con el cliente', 'reason', '', action !== 'confirm' || e.incomplete)}</div>`, { confirm: 'Confirmar encargo', discard: 'Descartar borrador', cancel: 'Confirmar cancelación' }[action]); model.expected = q.revision;
@@ -205,6 +239,7 @@
     } else if (action === 'finish') {
       const l = snapshot.lines.find(l => l.id === id);
       show('finish', id, l.quote_id ? 'Registrar entrega' : 'Ingreso a inventario', `<p>${esc(titleLine(l))}</p><p class="proc-meta">Solo admite unidades recibidas en Guatemala. ${l.quote_id ? 'La entrega conserva el saldo por cobrar si existe.' : 'El stock aumenta una sola vez por cada unidad ingresada.'}</p><div class="proc-fields">${dateField()}${input('Unidades', 'qty', Number(l.qty) - Number(l.finished_qty), { type: 'number', min: 1, max: Number(l.qty) - Number(l.finished_qty), required: true })}${textArea('Nota / motivo si se entrega con saldo', 'reason')}</div>`, 'Registrar');
+      if (!l.quote_id && !l.product_id) fields.querySelector('.proc-meta').textContent = 'Solo admite unidades recibidas en Guatemala. Registra inventario interno; no crea un producto público ni modifica el stock de un producto del catálogo.';
     } else if (['pay_purchase', 'pay_import'].includes(action)) {
       const isPurchase = action === 'pay_purchase', p = (isPurchase ? snapshot.purchases : snapshot.imports).find(x => x.id === id);
       const currency = isPurchase ? p.currency : 'GTQ';
@@ -224,9 +259,10 @@
     const v = n => form.elements.namedItem(n)?.value || '';
     let payload, action, operation, file = form.elements.namedItem('receiptFile')?.files?.[0];
     try {
-      if (current.kind === 'quote') {
-        const body = quoteBody(); D.estimate(body);
+      if (current.kind === 'quote' || current.kind === 'direct') {
+        const body = current.directBody || quoteBody(); D.estimate(body);
         if (!body.lines.length || body.lines.length > 30) throw Error('Agrega entre 1 y 30 artículos.');
+        if (current.kind === 'direct' && (!body.customer.trim() || body.lines.some(l => !l.name.trim() || l.price_cents == null || l.price_cents <= 0))) throw Error('Completa el cliente, el nombre y el precio positivo de cada artículo.');
         payload = { body, ...(current.id ? { id: current.id, revision: current.expected } : {}) }; action = 'save_quote';
       } else if (['confirm', 'discard', 'cancel'].includes(current.kind)) {
         action = { confirm: 'confirm_quote', discard: 'discard_quote', cancel: 'cancel_quote' }[current.kind];
@@ -235,7 +271,13 @@
         action = 'create_purchase'; payload = { supplier: v('supplier').trim(), reference: v('reference').trim(), currency: v('currency'), exchange_rate: v('exchange_rate'), business_date: v('business_date'), notes: v('notes'), lines: [...fields.querySelectorAll('.proc-buy-line')].map(el => {
           const get = n => el.querySelector(`[name="${n}"]`).value;
           const [type, target, lineId] = get('destination').split(':');
+          if (type === 'manual') {
+            const name = get('manual_name').trim(), variant = get('manual_variant').trim();
+            if (!name) throw Error('Escribe el nombre del artículo nuevo.');
+            return { name: [name, variant].filter(Boolean).join(' / '), qty: Number(get('qty')), cost_cents: D.amount(get('cost')) };
+          }
           const line = type === 'quote' ? quote(target).body.lines.find(l => l.id === lineId) : snapshot.products.find(p => p.id === target);
+          if (!line) throw Error('Selecciona un artículo o escribe uno nuevo.');
           return { name: line.name, qty: Number(get('qty')), cost_cents: D.amount(get('cost')), ...(type === 'quote' ? { quote_id: target, quote_line_id: lineId } : { product_id: target }) };
         }) };
       } else if (current.kind === 'import') { action = 'create_import'; payload = { carrier: v('carrier').trim(), reference: v('reference').trim(), mode: v('mode'), expected_on: v('expected_on') }; }
@@ -255,7 +297,13 @@
       current.signature = signature;
       busy = true; form.querySelectorAll('button,input,select,textarea').forEach(e => { e.disabled = true; });
       error.textContent = ''; let result;
-      if (action) result = await api.command(action, payload, current.key);
+      if (current.kind === 'direct') {
+        current.directBody ||= structuredClone(payload.body);
+        current.directDate ||= v('business_date');
+        current.directStarted = true;
+        result = await api.createDirect(current.directBody, current.directDate, current.key, current.confirmKey);
+      }
+      else if (action) result = await api.command(action, payload, current.key);
       else if (operation === 'collect') result = await window.Finance.cash.collect({ ...payload, requestKey: current.key }, file);
       else if (operation === 'adjust') result = await window.Finance.cash.adjustSale({ ...payload, requestKey: current.key });
       else result = await api.request(operation, payload, current.key, file);
@@ -269,7 +317,12 @@
     } catch (e) {
       if (ticket !== revision || user !== window.adminIdentity?.id) return;
       busy = false; form.querySelectorAll('button,input,select,textarea').forEach(el => { el.disabled = false; });
+      syncManualFields();
       error.textContent = (e.message || 'No se pudo guardar.') + ' Si se interrumpió la conexión, reintenta con los mismos datos para evitar duplicados.';
+      if (current.kind === 'direct' && current.directStarted) {
+        form.querySelectorAll('input,select,textarea,[data-add-quote-line],[data-remove-proc-line]').forEach(el => { el.disabled = true; });
+        error.textContent += ' Se conservan los datos del intento. Si cierras el formulario, actualiza para ver si quedó como encargo o borrador.';
+      }
     }
   }
   root.addEventListener('click', e => { const b = e.target.closest('[data-proc-action]'); if (b && !b.disabled) openAction(b.dataset.procAction, b.dataset.id); });
@@ -284,9 +337,9 @@
   root.addEventListener('change', e => { if (e.target.id === 'procFilter') { filter = e.target.value; render(); } });
   document.querySelector('#procurementNav').addEventListener('click', e => { const b = e.target.closest('[data-proc-tab]'); if (b) { tab = b.dataset.procTab; render(); } });
   dialog.addEventListener('click', e => {
-    if (e.target.closest('[data-proc-close]') && !busy) { dialog.close(); model = null; fields.replaceChildren(); return; }
+    if (e.target.closest('[data-proc-close]') && !busy) { const reload = model?.directStarted; dialog.close(); model = null; fields.replaceChildren(); if (reload) load(); return; }
     if (busy) return;
-    if (e.target.closest('[data-add-quote-line]')) { if (fields.querySelectorAll('.proc-quote-line').length >= 30) return; fields.querySelector('#procQuoteLines').insertAdjacentHTML('beforeend', quoteLine()); updateEstimate(); }
+    if (e.target.closest('[data-add-quote-line]')) { if (fields.querySelectorAll('.proc-quote-line').length >= 30) return; fields.querySelector('#procQuoteLines').insertAdjacentHTML('beforeend', quoteLine()); if (model?.kind === 'direct') foldDirectCosts(fields.querySelector('#procQuoteLines').lastElementChild); updateEstimate(); }
     if (e.target.closest('[data-add-buy-line]')) { if (fields.querySelectorAll('.proc-buy-line').length >= 100) return; fields.querySelector('#procBuyLines').insertAdjacentHTML('beforeend', purchaseLine()); }
     if (e.target.closest('[data-remove-proc-line]')) { e.target.closest('.proc-line').remove(); updateEstimate(); }
     if (e.target.closest('[data-distribute-cost]')) {
@@ -298,13 +351,17 @@
     }
   });
   form.addEventListener('input', () => { if (model?.kind === 'quote') updateEstimate(); });
-  form.addEventListener('change', () => {
+  form.addEventListener('input', () => { if (model?.kind === 'direct') updateEstimate(); });
+  form.addEventListener('change', event => {
+    if (model?.kind === 'purchase' && event.target.name === 'destination') {
+      syncManualFields();
+    }
     if (model?.kind !== 'payment') return;
     const method = form.elements.namedItem('method').value;
     for (const kind of ['bank', 'card', 'personal']) fields.querySelector('[data-payment-' + kind + ']').hidden = method !== kind;
   });
   form.addEventListener('submit', submit);
-  dialog.addEventListener('cancel', e => { if (busy) e.preventDefault(); else { model = null; fields.replaceChildren(); } });
+  dialog.addEventListener('cancel', e => { if (busy) e.preventDefault(); else { const reload = model?.directStarted; model = null; fields.replaceChildren(); if (reload) load(); } });
   refresh.addEventListener('click', load);
   document.addEventListener('finance:changed', () => { if (window.adminIdentity && !busy) load(); });
   document.addEventListener('dirtytask:auth', e => {
