@@ -98,3 +98,22 @@
 @media(max-width:700px){.proc-stats-kpis {grid-template-columns:repeat(2,minmax(0,1fr));}.proc-stats-filters {align-items:stretch;}.proc-stats-filters label {flex:1;min-width:140px;}.proc-stats-filters input {width:100%;font-size:16px;}.proc-stats-filters button {flex:1;}.proc-stat-kpi {padding:14px;}.proc-stat-kpi>span {font-size:9px;}#procurementStats .proc-row {flex-wrap:wrap;}.proc-stat-kpi>strong {font-size:27px;}}
 @media(max-width:480px){.proc-stats-kpis {grid-template-columns:1fr;}}
 @media(max-width:700px){.proc-import-state-filter {flex-basis:100%;}.proc-import-meta {width:100%;}.proc-import-progress {justify-items:start;flex:1;}.proc-import-breakdown {text-align:left;}}
+.proc-bi-nav {display:flex;gap:10px;flex-wrap:wrap;margin-bottom:26px;}
+#procurementBusiness .proc-grid {align-items:start;}
+.proc-bi-kpis {grid-template-columns:repeat(4,minmax(0,1fr));}
+.proc-bi-attention {border-left:3px solid var(--admin-red);margin:18px 0;}
+.proc-bi-alerts {display:flex;flex-wrap:wrap;gap:12px 24px;margin:16px 0;}
+.proc-bi-alerts button {text-align:left;min-height:32px;}
+.proc-bi-section-heading {display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap;margin:28px 0 14px;}
+.proc-bi-search {display:grid;gap:6px;font-size:11px;min-width:0;flex:0 1 280px;}
+.proc-bi-search input,.proc-bi-search select {width:100%;min-height:44px;padding:10px;border:1px solid var(--admin-line);background:var(--admin-white);color:var(--admin-ink);font:inherit;}
+.proc-bi-bar {display:block;width:160px;max-width:100%;height:5px;background:var(--admin-paper);margin-top:8px;}
+.proc-bi-bar i {display:block;height:100%;background:var(--admin-ink);}
+.proc-bi-locations {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:16px 0;}
+.proc-bi-location {display:grid;gap:12px;justify-items:start;padding:14px;min-width:0;text-align:left;background:var(--admin-white);color:var(--admin-ink);border:1px solid var(--admin-line);font:inherit;cursor:pointer;}
+.proc-bi-location[aria-pressed=true] {border-color:var(--admin-ink);box-shadow:inset 0 -3px var(--admin-ink);}
+.proc-bi-location strong {font:700 32px var(--admin-display);}
+.proc-bi-location small {color:var(--admin-muted);font-size:11px;}
+#procurementBusiness .proc-row {flex-wrap:wrap;}
+@media(max-width:1000px){.proc-bi-kpis,.proc-bi-locations {grid-template-columns:repeat(2,minmax(0,1fr));}}
+@media(max-width:480px){.proc-bi-nav .admin-button {width:100%;}.proc-bi-kpis,.proc-bi-locations {grid-template-columns:1fr;}.proc-bi-search {flex-basis:100%;}.proc-bi-search input,.proc-bi-search select {font-size:16px;}}

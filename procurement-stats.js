@@ -12,8 +12,9 @@
   const row = (label, value) => `<div class="proc-row"><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`;
   const open = (tab, id, label) => `<button type="button" class="text-button" data-proc-stat-tab="${tab}" data-id="${esc(id || '')}">${esc(label)}</button>`;
   const metric = (id, label, value, hint, negative = false) => `<article class="proc-stat-kpi"><span>${esc(label)}</span><strong data-proc-stat="${id}"${negative ? ' class="proc-stat-negative"' : ''}>${esc(value)}</strong><small>${esc(hint)}</small></article>`;
-  function setStatus(text, error = false) { status.textContent = text; status.dataset.state = error ? 'error' : 'quiet'; }
+  function setStatus(text, error = false) { status.textContent = text; status.dataset.state = error ? 'error' : 'quiet'; document.dispatchEvent(new CustomEvent('procurement:statistics-status', { detail: { text, error } })); }
   function render() {
+    document.dispatchEvent(new CustomEvent('procurement:statistics', { detail: { snapshot: data } }));
     refresh.disabled = !window.adminIdentity || loading;
     form.querySelectorAll('input,button').forEach(el => { el.disabled = !data; });
     if (!data) { body.replaceChildren(); return; }

@@ -102,7 +102,68 @@
     for (const value of Object.values(totals)) if (!Number.isSafeInteger(value)) throw Error('Un total de estadísticas supera el rango permitido.');
     return { totals, purchases, lines, imports: selectedImports, packages: packageRows, packageStates, quoteStates, quotes: quoteRows, filtered, from, to, today: s.today };
   }
-  const api = Object.freeze({ report });
+  function business(s, options = {}) {
+    const r = report(s, options), costs = D.purchaseCosts(s);
+    const quoteById = new Map(s.quotes.map(q => [q.id, q]));
+    const freight = id => sum(s.allocations.filter(a => a.line_id === id && s.imports.find(i => i.id === a.import_id)?.freight_cents != null), a => a.amount_cents);
+    const lineCost = l => (costs.get(l.id)?.amount || 0) + freight(l.id);
+    const months = new Map();
+    let pendingDeliveryCost = 0;
+    for (const p of r.purchases) {
+      const month = p.business_date.slice(0, 7);
+      if (!months.has(month)) months.set(month, { month, purchases: 0, goods: 0, freight: 0, investment: 0 });
+      const m = months.get(month), lines = r.lines.filter(l => l.purchase_id === p.id);
+      m.purchases++; m.goods += sum(lines, l => costs.get(l.id)?.amount || 0); m.freight += sum(lines, l => freight(l.id)); m.investment = m.goods + m.freight;
+      for (const l of lines) if (quoteById.get(l.quote_id)?.state === 'confirmed') {
+        pendingDeliveryCost += D.distribute(lineCost(l), [{ id: 'pending', weight: Number(l.qty) - Number(l.finished_qty) }, { id: 'finished', weight: Number(l.finished_qty) }]).find(x => x.id === 'pending').amount;
+      }
+    }
+    const orders = r.quotes.filter(q => quoteById.get(q.id)?.state === 'confirmed').map(q => {
+      const original = quoteById.get(q.id), selected = r.lines.filter(l => l.quote_id === q.id);
+      let estimatedCost = 0, estimateIncomplete = false;
+      for (const l of original.body.lines) {
+        const qty = r.filtered ? sum(selected.filter(x => x.quote_line_id === l.id), x => x.qty) : Number(l.qty);
+        if (!qty) continue;
+        for (const k of ['buy_cents', 'freight_cents', 'other_cents']) {
+          if (l[k] == null) estimateIncomplete = true;
+          else estimatedCost += Number(l[k]) * qty;
+        }
+      }
+      return { ...q, estimatedCost: estimateIncomplete ? null : estimatedCost, costDifference: !estimateIncomplete && !q.incomplete ? q.cost - estimatedCost : null, marginPercent: q.margin != null && q.sales > 0 ? q.margin * 100 / q.sales : null };
+    });
+    const collections = orders.filter(q => q.due > 0).sort((a, b) => Number(b.delivered) - Number(a.delivered) || b.due - a.due || a.id.localeCompare(b.id));
+    const days = (from, to) => {
+      const start = Date.parse(from), end = Date.parse(to);
+      return Number.isFinite(start) && Number.isFinite(end) && end >= start ? Math.floor((end - start) / 86400000) : null;
+    };
+    const packages = r.packages.map(p => {
+      const im = r.imports.find(i => i.id === p.import_id);
+      const created = (s.events || []).filter(e => e.entity_id === p.id && e.action === 'add_package').sort((a, b) => a.business_date.localeCompare(b.business_date))[0];
+      return { ...p, reference: im.reference, carrier: im.carrier, mode: im.mode, expected: im.expected_on,
+        daysInStage: days(p.event_on, r.today), arrivalDays: p.state === 'guatemala' && created ? days(created.business_date, p.event_on) : null,
+        late: Boolean(im.expected_on && im.expected_on < r.today && p.state !== 'guatemala') };
+    }).sort((a, b) => Number(b.late) - Number(a.late) || (b.daysInStage ?? -1) - (a.daysInStage ?? -1) || a.id.localeCompare(b.id));
+    const carriers = new Map();
+    for (const im of r.imports) {
+      const key = JSON.stringify([im.carrier, im.mode]);
+      if (!carriers.has(key)) carriers.set(key, { carrier: im.carrier, mode: im.mode, imports: 0, packages: 0, pendingFreight: 0, freight: 0, knownUnits: 0, arrivalSamples: 0, arrivalDays: 0, late: 0 });
+      const c = carriers.get(key), pkgs = packages.filter(p => p.import_id === im.id);
+      c.imports++; c.packages += pkgs.length; c.late += pkgs.filter(p => p.late).length;
+      if (im.freight_cents == null) c.pendingFreight++;
+      else {
+        c.freight += sum(s.allocations.filter(a => a.import_id === im.id && r.lines.some(l => l.id === a.line_id)), a => a.amount_cents);
+        c.knownUnits += sum(pkgs, p => p.units);
+      }
+      for (const p of pkgs) if (p.arrivalDays != null) { c.arrivalSamples++; c.arrivalDays += p.arrivalDays; }
+    }
+    const completeDelivered = orders.filter(q => q.delivered && q.margin != null);
+    const deliveredSales = sum(completeDelivered, q => q.sales);
+    return { ...r, pendingDeliveryCost, months: [...months.values()].sort((a, b) => a.month.localeCompare(b.month)), orders, collections, packages,
+      carriers: [...carriers.values()].map(c => ({ ...c, avgArrivalDays: c.arrivalSamples ? c.arrivalDays / c.arrivalSamples : null, freightPerUnit: c.knownUnits ? Math.round(c.freight / c.knownUnits) : null })).sort((a, b) => a.carrier.localeCompare(b.carrier) || String(a.mode).localeCompare(String(b.mode))),
+      deliveredMarginPercent: deliveredSales > 0 ? r.totals.deliveredMargin * 100 / deliveredSales : null,
+      deliveredDue: sum(collections.filter(q => q.delivered), q => q.due) };
+  }
+  const api = Object.freeze({ report, business });
   if (typeof module === 'object' && module.exports) module.exports = api;
   else host.ProcurementReport = api;
 })(typeof window === 'object' ? window : globalThis);

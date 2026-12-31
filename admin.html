@@ -33,6 +33,7 @@
   <script src="procurement.js" defer></script>
   <script src="procurement-report.js" defer></script>
   <script src="procurement-stats.js" defer></script>
+  <script src="procurement-bi.js" defer></script>
 </head>
 <body class="admin-body" id="inicio">
   <main class="login-screen" id="loginScreen">
@@ -114,6 +115,8 @@
 
       <section class="admin-view" id="view-stats" hidden>
         <div class="view-intro"><div><p class="admin-kicker">ANÁLISIS / OPERACIÓN</p><h1>Estadísticas<span>.</span></h1><p>Inversión, margen, cobros, ubicación de paquetes y actividad del catálogo.</p></div></div>
+        <div class="proc-bi-nav" role="group" aria-label="Vistas de estadísticas"><button type="button" class="admin-button admin-button-dark" data-stats-page="overview" aria-pressed="true" aria-controls="statsOverview">Resumen general</button><button type="button" class="admin-button admin-button-quiet" data-stats-page="business" aria-pressed="false" aria-controls="procurementBusiness">Inteligencia de negocios</button></div>
+        <div id="statsOverview">
         <section id="procurementStats" aria-label="Estadísticas de compras, encargos e importaciones"><p class="field-hint">Cargando estadísticas de la operación…</p></section>
         <div class="panel-heading"><div><p class="admin-kicker">CATÁLOGO / LANZAMIENTOS</p><h2>Catálogo y lanzamientos</h2></div></div>
         <div class="stats-kpi-grid">
@@ -137,6 +140,8 @@
           </article>
         </div>
        
+        </div>
+        <section id="procurementBusiness" aria-label="Inteligencia de negocios" hidden></section>
       </section>
 
       <section class="admin-view" id="view-drops" hidden>
