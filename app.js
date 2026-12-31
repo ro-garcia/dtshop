@@ -157,7 +157,7 @@
     const pageButton = (page, label, current = false) => '<button type="button" data-catalog-page="' + page + '" aria-controls="productGrid" aria-label="' + (current ? 'Página ' + page + ', actual' : 'Ir a la página ' + page) + '"' + (current ? ' aria-current="page"' : '') + '>' + label + '</button>';
     const pages = [...new Set([1, totalPages, catalogPage - 1, catalogPage, catalogPage + 1])].filter(p => p >= 1 && p <= totalPages).sort((a, b) => a - b);
     const numbers = pages.map((page, index) => (index && page - pages[index - 1] > 1 ? '<span aria-hidden="true">…</span>' : '') + pageButton(page, page, page === catalogPage)).join('');
-    pagination.innerHTML = '<button type="button" data-catalog-page="' + (catalogPage - 1) + '" aria-controls="productGrid"' + (catalogPage === 1 ? ' disabled' : '') + '>Anterior</button>' + numbers + '<button type="button" data-catalog-page="' + (catalogPage + 1) + '" aria-controls="productGrid"' + (catalogPage === totalPages ? ' disabled' : '') + '>Siguiente</button><p>Página ' + catalogPage + ' de ' + totalPages + ' · 20 prendas por página</p>';
+    pagination.innerHTML = '<button type="button" data-catalog-page="' + (catalogPage - 1) + '" aria-controls="productGrid"' + (catalogPage === 1 ? ' disabled' : '') + '>Anterior</button>' + numbers + '<button type="button" data-catalog-page="' + (catalogPage + 1) + '" aria-controls="productGrid"' + (catalogPage === totalPages ? ' disabled' : '') + '>Siguiente</button><p>Página ' + catalogPage + ' de ' + totalPages + '</p>';
   }
   function renderCatalog() {
     document.querySelectorAll('[data-category-link]').forEach(link=>{
@@ -434,7 +434,6 @@
         (image?'<div class="category-photo"><img src="'+safeText(image)+'" alt="" loading="lazy"></div>':'<div class="category-photo category-photo-empty" aria-hidden="true"><span>'+safeText(category.label.slice(0,1))+'</span></div>')+
         '<div class="category-meta"><p class="category-count">'+(items.length?items.length+' '+(items.length===1?'pieza':'piezas'):'Sin piezas por ahora')+'</p><h3>'+safeText(category.label)+'</h3><span class="category-action">Ver categoría <span class="category-arrow" aria-hidden="true">↗</span></span></div></a>';
     }).join('');
-    document.getElementById('catalogCurrency').textContent = 'PRECIOS / ' + currency;
     if (catalogData) {
       document.querySelector('.filter-list').innerHTML = '<button class="filter-button is-active" type="button" data-filter="all" aria-pressed="true">Todo <span>00</span></button>' +
         catalogData.categories.map(category => '<button class="filter-button" type="button" data-filter="' + safeText(category.code) + '" aria-pressed="false">' + safeText(category.label) + '</button>').join('');
