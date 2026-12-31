@@ -220,7 +220,7 @@
       const product = products[card.dataset.productId];
       if (!product) return;
       const showLook = activeCatalogView === "look" && Boolean(product.lookImage);
-      const image = card.querySelector(".product-photo img, .editorial-product-photo img");
+      const image = card.querySelector('.catalog-photo-primary');
       const photoButton = card.querySelector(".product-photo, .editorial-product-photo");
       if (!image || !photoButton) return;
       image.src = showLook ? product.lookImage : product.image;
@@ -228,6 +228,13 @@
       photoButton.classList.toggle("photo-product", !showLook);
       photoButton.classList.toggle("photo-look", showLook);
       photoButton.setAttribute("aria-label", showLook ? "Ver look para " + product.name : "Ver " + product.name);
+      const alternate = photoButton.querySelector('.catalog-photo-alternate');
+      if (alternate) {
+        photoButton.classList.remove('has-photo-preview');
+        alternate.removeAttribute('src');
+        alternate.dataset.src = showLook ? product.image : product.lookImage;
+        alternate.dataset.photoView = showLook ? 'product' : 'look';
+      }
     });
     catalogViewButtons.forEach((button) => {
       const selected = button.dataset.catalogView === activeCatalogView;
@@ -237,6 +244,19 @@
     if (activeProduct && productDialog.open) setProductView();
   }
   catalogViewButtons.forEach((button) => button.addEventListener("click", () => setCatalogView(button.dataset.catalogView)));
+  catalogPhotoCards.forEach(card => {
+    const photoButton = card.querySelector('.product-photo, .editorial-product-photo');
+    const alternate = photoButton?.querySelector('.catalog-photo-alternate');
+    if (!alternate) return;
+    const loadPreview = () => {
+      const source = alternate.dataset.src;
+      if (source && alternate.getAttribute('src') !== source) alternate.src = source;
+    };
+    alternate.addEventListener('load', () => { if (alternate.naturalWidth > 0) photoButton.classList.add('has-photo-preview'); });
+    alternate.addEventListener('error', () => photoButton.classList.remove('has-photo-preview'));
+    photoButton.addEventListener('pointerenter', e => { if (e.pointerType !== 'touch' && window.matchMedia('(hover: hover) and (pointer: fine)').matches) loadPreview(); });
+    photoButton.addEventListener('focus', () => { if (photoButton.matches(':focus-visible')) loadPreview(); });
+  });
 
   let savedProducts = new Set();
   try {
@@ -423,7 +443,8 @@
   }));
 
   function mountStorefront() {
-    const photo = product => '<img src="' + safeText(product.image || 'assets/dirtytask-logo.png') + '" alt="' + safeText(product.name) + '" loading="lazy">';
+    const photo = product => '<img class="catalog-photo-primary" src="' + safeText(product.image || 'assets/dirtytask-logo.png') + '" alt="' + safeText(product.name) + '" loading="lazy">' +
+      (product.lookImage && product.lookImage !== product.image ? '<img class="catalog-photo-alternate" data-src="' + safeText(product.lookImage) + '" data-photo-view="look" alt="" aria-hidden="true" decoding="async">' : '');
     const published = (catalogData?.products || []).filter(product => product.published);
     const categories=catalogData?.categories||[];
     document.getElementById('categorias').hidden=!categories.length;
