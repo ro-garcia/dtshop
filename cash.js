@@ -1,6 +1,7 @@
 (() => {
   'use strict';
   const A = window.Accounting, C = window.Cash;
+  const entryCategory = key => ({procurement:'Compras e importaciones',refund:'Devolución al cliente'})[key] || C.categories[key] || key;
   const repo = window.cashRepository = window.Finance.cash;
   const root = document.querySelector('#cashRoot'), nav = document.querySelector('#financeNav');
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -33,6 +34,7 @@
       const report = await repo.report(from, to);
       body = dates() + Object.entries(report).map(([currency, r]) => `<section class="cash-currency"><p class="admin-kicker">${currency} / AL ${to}</p><div class="acc-kpis">${[['Disponible', r.balance], ['Entradas del período', r.incoming], ['Salidas del período', r.outgoing], ['Flujo neto', r.incoming - r.outgoing]].map(([label, value]) => `<article class="admin-panel"><span>${label.toUpperCase()}</span><strong>${money(value, currency)}</strong></article>`).join('')}</div><div class="cash-report-grid">${panel('Ventas y cobros', `<dl class="cash-metrics"><div><dt>Ventas acordadas en el período</dt><dd>${money(r.sales, currency)}</dd></div><div><dt>Clientes pendientes al cierre</dt><dd>${money(r.customerDue, currency)}</dd></div><div><dt>Mensajería pendiente al cierre</dt><dd>${money(r.courierDue, currency)}</dd></div></dl>`)}${panel('Destino del dinero', `<dl class="cash-metrics"><div><dt>Gastos operativos pagados</dt><dd>${money(r.operatingExpenses, currency)}</dd></div><div><dt>Retenciones de mensajería</dt><dd>${money(r.withheld, currency)}</dd></div><div><dt>Pagos de obligaciones</dt><dd>${money(r.debtPayments, currency)}</dd></div><div><dt>Aportes y financiamiento recibido</dt><dd>${money(r.contributions, currency)}</dd></div></dl>`)}</div></section>`).join('');
       body += '<p class="acc-help">El disponible incluye los saldos iniciales. El flujo excluye transferencias internas. Las retenciones ya se descontaron del depósito de mensajería: no son otra salida bancaria. Estos indicadores muestran flujo de dinero, no utilidad neta.</p>';
+      body += Object.entries(report).filter(([,r])=>r.acquisitionPayments||r.customerRefunds||r.personalRepayments).map(([currency,r])=>panel('Compras y devoluciones · '+currency,`<dl class="cash-metrics"><div><dt>Pagos directos de compras e importaciones</dt><dd>${money(r.acquisitionPayments||0,currency)}</dd></div><div><dt>Reembolsos de adelantos personales</dt><dd>${money(r.personalRepayments||0,currency)}</dd></div><div><dt>Devoluciones a clientes</dt><dd>${money(r.customerRefunds||0,currency)}</dd></div></dl><p class="acc-help">Incluidos una sola vez en las salidas y el disponible. Los costos por artículo se consultan en Encargos.</p>`)).join('');
       body += await accountCards();
     }
     if (tab === 'accounts') {
@@ -60,7 +62,7 @@
     }
     if (tab === 'entries') {
       const entries = data.entries.filter(e => e.date >= from && e.date <= to && ['manual', 'obligation'].includes(e.sourceType)).sort((a, b) => b.date.localeCompare(a.date) || b.sequence - a.sequence);
-      body = `<div class="cash-toolbar">${btn('＋ Gasto', 'expense', '', true)}${btn('＋ Otro ingreso', 'income')}</div>` + dates() + '<p class="acc-help">Registra ventas desde Ventas y cobros. No vuelvas a ingresar aquí depósitos de liquidaciones ni cobros ya registrados.</p>' + table(['FECHA', 'CUENTA / CAJA', 'CONCEPTO', 'CATEGORÍA', 'ENTRADA', 'SALIDA', 'ADJUNTO'], entries.map(e => `<tr><td>${e.date}</td><td>${esc(accountName(e.accountId))}</td><td>${esc(e.concept)}</td><td>${esc(C.categories[e.category] || e.category)}</td><td>${e.direction === 'in' ? money(e.amount, e.currency) : '—'}</td><td>${e.direction === 'out' ? money(e.amount, e.currency) : '—'}</td><td>${receipt(e.attachment)}</td></tr>`));
+      body = `<div class="cash-toolbar">${btn('＋ Gasto', 'expense', '', true)}${btn('＋ Otro ingreso', 'income')}</div>` + dates() + '<p class="acc-help">Registra ventas desde Ventas y cobros. No vuelvas a ingresar aquí depósitos de liquidaciones ni cobros ya registrados.</p>' + table(['FECHA', 'CUENTA / CAJA', 'CONCEPTO', 'CATEGORÍA', 'ENTRADA', 'SALIDA', 'ADJUNTO'], entries.map(e => `<tr><td>${e.date}</td><td>${esc(accountName(e.accountId))}</td><td>${esc(e.concept)}</td><td>${esc(entryCategory(e.category))}</td><td>${e.direction === 'in' ? money(e.amount, e.currency) : '—'}</td><td>${e.direction === 'out' ? money(e.amount, e.currency) : '—'}</td><td>${receipt(e.attachment)}</td></tr>`));
     }
     if (version !== renderVersion) return;
     if (realtime && !realtime.canApply()) return false;

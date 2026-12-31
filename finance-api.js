@@ -103,6 +103,12 @@ window.Finance = (() => {
     if(realtime&&(!realtime.canApply()||applied.includes(false)))return null;
     return result;
   },
+    async procurementRequest(input,file){
+      role(['partner_finance']);const ctx=context(),payload={...input.payload};
+      const attachmentId=await attachment(file);check(ctx);if(attachmentId)payload.attachment_id=attachmentId;
+      const id=await rpc('procurement_request',{p_key:key(input),p_operation:input.operation,p_payload:payload});
+      await changed();return {id,pending:window.adminIdentity?.role!=='admin'};
+    },
     async review(id,approve,note=''){await rpc('review_operation',{p_request:id,p_approve:approve,p_note:note});await changed()},
     async reviewReconciliation(id){await rpc('review_reconciliation',{p_id:id});await changed()},getAttachment});
 })();

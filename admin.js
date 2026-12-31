@@ -428,10 +428,10 @@ async function loadRemoteCatalog() {
   }
 
   function switchView(name) {
-    const id = ["overview", "products", "drops", "stats", "orders", "accounting", "content", "settings"].includes(name) ? name : "overview";
+    const id = ["overview", "products", "drops", "stats", "orders", "procurement", "accounting", "content", "settings"].includes(name) ? name : "overview";
     $$(".admin-view").forEach((view) => { view.hidden = view.id !== "view-" + id; });
     $$(".admin-nav-item").forEach((button) => button.classList.toggle("is-active", button.dataset.view === id));
-    const title = { overview: "Resumen", products: "Productos", drops: "Lanzamientos", stats: "Estadísticas", orders: "Pedidos", accounting: "Contabilidad", content: "Contenido", settings: "Configuración" }[id];
+    const title = { overview: "Resumen", products: "Productos", drops: "Lanzamientos", stats: "Estadísticas", orders: "Pedidos", procurement: "Encargos e importaciones", accounting: "Contabilidad", content: "Contenido", settings: "Configuración" }[id];
     $("#viewTitle").textContent = title;
     if (id === "products") renderProducts();
     if (id === "drops") renderDrops();

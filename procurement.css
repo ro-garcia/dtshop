@@ -1,0 +1,49 @@
+#view-procurement { font-size: 13px; }
+.proc-toolbar,.proc-actions { display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:16px 0; }
+.proc-toolbar .admin-search { flex:1;min-width:180px; }
+.proc-toolbar select,.proc-form input,.proc-form select,.proc-form textarea {width:100%;min-width:0;min-height:42px;padding:10px 11px;border:1px solid var(--admin-line);background:var(--admin-white);color:var(--admin-ink);font:inherit;}
+.proc-toolbar select {width:auto;max-width:100%;}
+.proc-form input:focus-visible,.proc-form select:focus-visible,.proc-form textarea:focus-visible {outline:2px solid var(--admin-red);outline-offset:2px;}
+.proc-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:16px 0;}
+.proc-panel {padding:20px;background:var(--admin-white);border:1px solid var(--admin-line);min-width:0;}
+.proc-panel h2,.proc-panel h3 {margin:0 0 12px;font-size:17px;}
+.proc-panel p {line-height:1.6;}
+.proc-meta {color:var(--admin-muted);font-size:11px;line-height:1.6;overflow-wrap:anywhere;}
+.proc-row {display:flex;justify-content:space-between;gap:14px;padding:10px 0;border-bottom:1px solid var(--admin-line);}
+.proc-row:last-child {border-bottom:0;}
+.proc-row strong {text-align:right;font-variant-numeric:tabular-nums;flex-shrink:0;white-space:nowrap;}
+.proc-card {margin:14px 0;}
+.proc-card>summary {padding:18px 20px;display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;cursor:pointer;background:var(--admin-white);border:1px solid var(--admin-line);}
+.proc-card>summary h2 {font-size:16px;margin:0;flex:1;min-width:130px;}
+.proc-card>summary small {display:block;font-weight:400;margin-top:5px;color:var(--admin-muted);}
+.proc-card>.proc-panel {border-top:0;}
+.proc-badge {font:10px var(--admin-mono);padding:6px 8px;background:var(--admin-paper);color:var(--admin-ink);}
+.proc-warning {color:#a62b19;}
+.proc-metrics {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:16px 0;}
+.proc-metrics article {padding:18px;background:var(--admin-white);border:1px solid var(--admin-line);}
+.proc-metrics article span {display:block;color:var(--admin-muted);font-size:11px;}
+.proc-metrics article strong {display:block;font:700 30px var(--admin-display);margin:10px 0 0;font-variant-numeric:tabular-nums;}
+.proc-dialog {width:min(960px,calc(100% - 24px));max-height:90dvh;padding:0;border:1px solid var(--admin-line);color:var(--admin-ink);background:var(--admin-paper);}
+.proc-dialog::backdrop {background:#10100f80;}
+.proc-dialog header {display:flex;align-items:center;justify-content:space-between;gap:12px;padding:20px 24px;border-bottom:1px solid var(--admin-line);}
+.proc-dialog header h2 {margin:0;font:700 28px var(--admin-display);}
+.proc-dialog header button {background:none;border:0;font-size:24px;min-width:44px;min-height:44px;cursor:pointer;}
+.proc-form {padding:20px 24px;}
+.proc-fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;}
+.proc-form label {display:grid;gap:6px;font-size:11px;min-width:0;}
+.proc-wide {grid-column:1/-1;}
+.proc-line {margin:16px 0;padding:16px;background:var(--admin-white);border:1px solid var(--admin-line);}
+.proc-line legend {padding:0 5px;font-weight:600;}
+.proc-line .proc-fields {grid-template-columns:repeat(3,minmax(0,1fr));}
+.proc-form textarea {min-height:80px;resize:vertical;}
+.proc-form input[type=file] {padding:10px;}
+.proc-form [type=checkbox] {width:auto;min-height:20px;justify-self:start;}
+.proc-form fieldset {min-width:0;}
+.proc-form [role=alert] {color:#a62b19;line-height:1.6;}
+.proc-history {padding-left:20px;font-size:11px;line-height:1.7;}
+.proc-history li {margin:8px 0;overflow-wrap:anywhere;}
+.proc-package {padding:12px 0;border-bottom:1px solid var(--admin-line);}
+.proc-package strong {overflow-wrap:anywhere;}
+.proc-preview {padding:14px;margin:16px 0;border-left:3px solid var(--admin-red);background:var(--admin-white);line-height:1.7;}
+.proc-empty {padding:30px 20px;background:var(--admin-white);border:1px solid var(--admin-line);line-height:1.7;}
+@media(max-width:700px){.proc-grid,.proc-metrics,.proc-fields,.proc-line .proc-fields {grid-template-columns:1fr;}.proc-dialog header,.proc-form{padding:16px;}.proc-metrics article strong{font-size:27px;}.proc-actions .admin-button{flex:1;}.proc-toolbar .admin-search{min-width:0;flex-basis:100%;}.proc-toolbar select{width:100%;}}
