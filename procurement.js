@@ -169,6 +169,17 @@
       extra.querySelectorAll('input').forEach(i => { i.disabled = extra.hidden; });
     });
   }
+  function syncPurchaseCurrency() {
+    if (model?.kind !== 'purchase') return;
+    const currency = form.elements.namedItem('currency').value;
+    const rate = form.elements.namedItem('exchange_rate');
+    rate.closest('label').hidden = currency !== 'USD';
+    rate.disabled = currency !== 'USD';
+    rate.required = currency === 'USD';
+    fields.querySelectorAll('.proc-buy-line [name="cost"]').forEach(el => {
+      el.closest('label').firstChild.textContent = 'Costo total de estas unidades · ' + currency;
+    });
+  }
   function quoteBody() {
     const value = n => form.elements.namedItem(n)?.value || '';
     return { customer: value('customer').trim(), phone: value('phone').trim(), price_mode: value('price_mode'), deposit_type: value('deposit_type'), deposit_value: D.amount(value('deposit_value')),
@@ -225,6 +236,8 @@
       show(action, id, collect ? 'Anticipo o cobro' : action === 'refund' ? 'Devolución al cliente' : 'Diferencia de precio', `<p>${esc(q.reference)} · ${esc(q.body.customer)}</p>${row('Saldo del cliente', money(q.financial.due))}<div class="proc-fields">${dateField()}${moneyInput(action === 'adjust' ? 'Diferencia · Q' : 'Monto · Q', 'amount', '', true)}${action === 'adjust' ? select('Ajuste', 'direction', [['increase', 'Aumentar'], ['decrease', 'Reducir']]) + textArea('Motivo y acuerdo con el cliente', 'reason', '', true) : select('Cuenta receptora / de salida · GTQ', 'account_id', snapshot.accounts.filter(a => a.currency === 'GTQ').map(a => [a.id, a.name])) + (collect ? input('Referencia del cobro', 'reference') : textArea('Motivo de devolución', 'reason', '', true))}${action === 'adjust' ? '' : fileField()}</div><p class="proc-meta">Se utiliza el flujo financiero actual. Los socios requieren revisión del otro socio; el administrador aplica directamente.</p>`, 'Enviar operación');
     } else if (action === 'new_purchase') {
       show('purchase', '', 'Registrar compra al proveedor', `<p class="proc-meta">La compra registra artículos y su costo; sus pagos se proponen por separado. Incluye en el costo descuentos, envío del proveedor y cargos atribuibles.</p><div class="proc-fields">${input('Proveedor', 'supplier', '', { required: true })}${input('Referencia (opcional)', 'reference')}${dateField()}${select('Moneda de la factura', 'currency', [['GTQ', 'GTQ'], ['USD', 'USD']])}${input('GTQ por USD · referencia para estimar costos', 'exchange_rate', '7.70', { type: 'number', min: '0.000001', step: '0.000001', required: true })}${textArea('Notas', 'notes')}</div><div id="procBuyLines">${purchaseLine()}</div><button type="button" class="admin-button admin-button-quiet" data-add-buy-line>＋ Otro artículo</button>`, 'Guardar compra');
+      form.elements.namedItem('exchange_rate').value = '';
+      syncPurchaseCurrency();
     } else if (action === 'new_import') {
       show('import', '', 'Nueva importación', `<div class="proc-fields">${input('Transportista', 'carrier', '', { required: true })}${input('Referencia (opcional)', 'reference')}${select('Modalidad', 'mode', [['air', 'Aéreo'], ['economy', 'Económico']])}${input('Llegada estimada a Guatemala', 'expected_on', '', { type: 'date' })}</div>`, 'Crear importación');
     } else if (action === 'package') {
@@ -268,7 +281,7 @@
         action = { confirm: 'confirm_quote', discard: 'discard_quote', cancel: 'cancel_quote' }[current.kind];
         payload = { id: current.id, revision: current.expected, business_date: v('business_date'), reason: v('reason').trim() };
       } else if (current.kind === 'purchase') {
-        action = 'create_purchase'; payload = { supplier: v('supplier').trim(), reference: v('reference').trim(), currency: v('currency'), exchange_rate: v('exchange_rate'), business_date: v('business_date'), notes: v('notes'), lines: [...fields.querySelectorAll('.proc-buy-line')].map(el => {
+        action = 'create_purchase'; payload = { supplier: v('supplier').trim(), reference: v('reference').trim(), currency: v('currency'), exchange_rate: v('currency') === 'GTQ' ? '1' : v('exchange_rate'), business_date: v('business_date'), notes: v('notes'), lines: [...fields.querySelectorAll('.proc-buy-line')].map(el => {
           const get = n => el.querySelector(`[name="${n}"]`).value;
           const [type, target, lineId] = get('destination').split(':');
           if (type === 'manual') {
@@ -318,6 +331,7 @@
       if (ticket !== revision || user !== window.adminIdentity?.id) return;
       busy = false; form.querySelectorAll('button,input,select,textarea').forEach(el => { el.disabled = false; });
       syncManualFields();
+      syncPurchaseCurrency();
       error.textContent = (e.message || 'No se pudo guardar.') + ' Si se interrumpió la conexión, reintenta con los mismos datos para evitar duplicados.';
       if (current.kind === 'direct' && current.directStarted) {
         form.querySelectorAll('input,select,textarea,[data-add-quote-line],[data-remove-proc-line]').forEach(el => { el.disabled = true; });
@@ -340,7 +354,7 @@
     if (e.target.closest('[data-proc-close]') && !busy) { const reload = model?.directStarted; dialog.close(); model = null; fields.replaceChildren(); if (reload) load(); return; }
     if (busy) return;
     if (e.target.closest('[data-add-quote-line]')) { if (fields.querySelectorAll('.proc-quote-line').length >= 30) return; fields.querySelector('#procQuoteLines').insertAdjacentHTML('beforeend', quoteLine()); if (model?.kind === 'direct') foldDirectCosts(fields.querySelector('#procQuoteLines').lastElementChild); updateEstimate(); }
-    if (e.target.closest('[data-add-buy-line]')) { if (fields.querySelectorAll('.proc-buy-line').length >= 100) return; fields.querySelector('#procBuyLines').insertAdjacentHTML('beforeend', purchaseLine()); }
+    if (e.target.closest('[data-add-buy-line]')) { if (fields.querySelectorAll('.proc-buy-line').length >= 100) return; fields.querySelector('#procBuyLines').insertAdjacentHTML('beforeend', purchaseLine()); syncPurchaseCurrency(); }
     if (e.target.closest('[data-remove-proc-line]')) { e.target.closest('.proc-line').remove(); updateEstimate(); }
     if (e.target.closest('[data-distribute-cost]')) {
       try {
@@ -353,6 +367,7 @@
   form.addEventListener('input', () => { if (model?.kind === 'quote') updateEstimate(); });
   form.addEventListener('input', () => { if (model?.kind === 'direct') updateEstimate(); });
   form.addEventListener('change', event => {
+    if (model?.kind === 'purchase' && event.target.name === 'currency') syncPurchaseCurrency();
     if (model?.kind === 'purchase' && event.target.name === 'destination') {
       syncManualFields();
     }
