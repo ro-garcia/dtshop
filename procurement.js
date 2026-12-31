@@ -407,6 +407,14 @@
   form.addEventListener('submit', submit);
   dialog.addEventListener('cancel', e => { if (busy) e.preventDefault(); else { const reload = model?.directStarted; model = null; fields.replaceChildren(); if (reload) load(); } });
   refresh.addEventListener('click', load);
+  document.addEventListener('procurement:navigate', event => {
+    if (!window.adminIdentity || !['summary', 'quotes', 'purchases', 'imports'].includes(event.detail?.tab)) return;
+    tab = event.detail.tab;
+    if (event.detail.id) openCards.add(event.detail.id);
+    document.querySelector('[data-view="procurement"]').click(); render();
+    const item = [...root.querySelectorAll('[data-proc-card]')].find(el => el.dataset.procCard === event.detail.id);
+    if (item) item.scrollIntoView({ block: 'start' });
+  });
   document.addEventListener('finance:changed', () => { if (window.adminIdentity && !busy) load(); });
   document.addEventListener('dirtytask:auth', e => {
     revision++; busy = false; ready = false; snapshot = null; model = null; openCards.clear(); search = ''; filter = 'all'; tab = 'summary';
