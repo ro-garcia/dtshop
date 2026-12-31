@@ -82,6 +82,9 @@
     for (const c of contents) counts[snapshot.packages.find(p => p.id === c.package_id)?.state || 'purchased'] += Number(c.qty);
     return `${Object.entries(counts).filter(([, n]) => n).map(([k, n]) => `${n} ${states[k].toLowerCase()}`).join(' · ')} · ${l.finished_qty}/${l.qty} ${l.quote_id ? 'entregados' : 'ingresados a stock'}`;
   }
+  function pendingImportMarkup(pending) {
+    return `<section class="proc-panel" id="procPendingPurchases"><h2>Compras pendientes de importar</h2><p class="proc-meta">Compras con unidades que todavía no están asignadas a paquetes de una importación.</p>${pending.length ? pending.map(p => `<article class="proc-pending-purchase" data-pending-purchase="${esc(p.purchase.id)}"><div class="proc-pending-heading"><div><h3>${esc(p.purchase.reference)} · ${esc(p.purchase.supplier)}</h3><p class="proc-meta">${esc(p.purchase.business_date)} · ${p.assignedQty ? 'Asignación parcial' : 'Sin importación'}</p></div><strong>${p.remainingQty} de ${p.totalQty} unidades pendientes</strong></div><ul class="proc-pending-lines">${p.lines.map(l => `<li><span>${esc(titleLine(l))}</span><strong>${l.remainingQty} de ${l.qty} sin asignar</strong></li>`).join('')}</ul><div class="proc-actions">${button('import_purchase', 'Agregar a importación', p.purchase.id)}</div></article>`).join('') : '<p>No hay unidades pendientes de asignar a una importación.</p>'}</section>`;
+  }
   function render() {
     document.querySelectorAll('[data-proc-tab]').forEach(b => { if (b.dataset.procTab === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     refresh.disabled = !window.adminIdentity || busy;
@@ -113,6 +116,9 @@
     }
     if (tab === 'quotes' && root.querySelector('.proc-empty')) root.querySelector('.proc-empty').textContent = 'Registra un encargo directo si ya está acordado, o crea una cotización para evaluarlo primero.';
     attachImportSearch();
+    const pendingImports = D.pendingImportPurchases(snapshot);
+    if (tab === 'imports') root.insertAdjacentHTML('afterbegin', pendingImportMarkup(pendingImports));
+    if (tab === 'summary' && pendingImports.length) root.insertAdjacentHTML('beforeend', `<article class="proc-panel"><h2>Compras pendientes de importar</h2>${row('Compras con unidades sin asignar', pendingImports.length)}${row('Unidades pendientes', pendingImports.reduce((s, p) => s + p.remainingQty, 0))}<div class="proc-actions">${button('tab_imports', 'Ver compras pendientes', '', 'all')}</div></article>`);
   }
   function attachImportSearch() {
     if (tab !== 'imports' || !snapshot) return;
@@ -208,10 +214,31 @@
     for (const p of snapshot.products) options.push(['stock:' + p.id, 'Inventario propio · ' + p.name]);
     return `<fieldset class="proc-line proc-buy-line"><legend>Artículo de la compra</legend><div class="proc-fields">${select('Destino', 'destination', options)}${input('Cantidad', 'qty', 1, { type: 'number', min: 1, max: 10000, required: true })}${moneyInput('Costo total de estas unidades · moneda de factura', 'cost', '', true)}</div>${snapshot.manual_items_enabled ? `<div class="proc-fields" data-manual-item>${input('Nombre del artículo nuevo', 'manual_name', '', { required: true, length: 100 })}${input('Talla / variante (opcional)', 'manual_variant', '', { length: 40 })}</div>` : ''}<button class="text-button" type="button" data-remove-proc-line>Quitar artículo</button></fieldset>`;
   }
+  function openPurchaseImport(purchaseId, importId) {
+    const pending = D.pendingImportPurchases(snapshot).find(p => p.purchase.id === purchaseId);
+    if (!pending) { note('Esta compra ya tiene todas sus unidades asignadas. Actualiza para revisar los paquetes.', true); return; }
+    if (importId === 'new') {
+      openAction('new_import', ''); model.pendingPurchaseId = purchaseId;
+      fields.insertAdjacentHTML('afterbegin', `<p class="proc-preview">Compra ${esc(pending.purchase.reference)} · ${esc(pending.purchase.supplier)}. Después de crear la importación podrás registrar el tracking y su contenido.</p>`);
+      return;
+    }
+    openAction('package', importId);
+    const quantities = new Map(pending.lines.map(l => [l.id, l.remainingQty]));
+    fields.querySelectorAll('[data-package-line]').forEach(el => { el.querySelector('input').value = quantities.get(el.dataset.packageLine) || 0; });
+    fields.insertAdjacentHTML('afterbegin', `<p class="proc-preview">Compra ${esc(pending.purchase.reference)} · ${esc(pending.purchase.supplier)}. Las ${pending.remainingQty} unidades pendientes están seleccionadas; puedes cambiar las cantidades de este paquete.</p>`);
+  }
   function openAction(action, id) {
     if (!ready || busy) return;
     if (action.startsWith('tab_')) { tab = action.slice(4); render(); return; }
     if (action === 'approvals') { document.querySelector('[data-view="accounting"]').click(); document.querySelector('[data-cash-tab="approvals"]').click(); return; }
+    if (action === 'import_purchase') {
+      const pending = D.pendingImportPurchases(snapshot).find(p => p.purchase.id === id);
+      if (!pending) { note('Esta compra ya no tiene unidades pendientes de asignar.', true); return; }
+      const available = snapshot.imports.filter(i => i.freight_cents == null);
+      if (!available.length) { openPurchaseImport(id, 'new'); return; }
+      show('choose_import', id, 'Agregar compra a una importación', `<p>${esc(pending.purchase.reference)} · ${esc(pending.purchase.supplier)} · ${pending.remainingQty} unidades pendientes</p><div class="proc-fields">${select('Importación de destino', 'import_id', [...available.map(i => [i.id, i.reference + ' · ' + i.carrier]), ['new', 'Crear una nueva importación']])}</div><p class="proc-meta">Las importaciones con factura de transporte cerrada ya no admiten nuevos paquetes. En el siguiente paso ingresarás el tracking y revisarás las cantidades.</p>`, 'Continuar');
+      return;
+    }
     const q = quote(id);
     if (['new_quote', 'edit_quote', 'new_direct'].includes(action)) {
       const b = q?.body || { customer: '', phone: '', price_mode: 'closed', deposit_type: 'percent', deposit_value: 3000, notes: '', lines: [] };
@@ -272,6 +299,7 @@
     const v = n => form.elements.namedItem(n)?.value || '';
     let payload, action, operation, file = form.elements.namedItem('receiptFile')?.files?.[0];
     try {
+      if (current.kind === 'choose_import') { openPurchaseImport(current.id, v('import_id')); return; }
       if (current.kind === 'quote' || current.kind === 'direct') {
         const body = current.directBody || quoteBody(); D.estimate(body);
         if (!body.lines.length || body.lines.length > 30) throw Error('Agrega entre 1 y 30 artículos.');
@@ -324,8 +352,9 @@
       dialog.close(); model = null; fields.replaceChildren(); busy = false;
       if (action === 'save_quote') { tab = 'quotes'; openCards.add(result); }
       if (action === 'create_purchase') tab = 'purchases';
-      if (action === 'create_import') tab = 'imports';
+      if (action === 'create_import') { tab = 'imports'; openCards.add(result); }
       await load();
+      if (action === 'create_import' && current.pendingPurchaseId && ready) { openPurchaseImport(current.pendingPurchaseId, result); return; }
       if (ready) note(result?.pending || action === 'cancel_quote' && window.adminIdentity?.role !== 'admin' ? 'Solicitud enviada. No modifica saldos hasta su aprobación en Contabilidad.' : 'Registro guardado.');
     } catch (e) {
       if (ticket !== revision || user !== window.adminIdentity?.id) return;

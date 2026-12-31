@@ -80,7 +80,21 @@
     }
     return { total: integer(total), incomplete, margin: integer(Number(quote.financial?.total || 0) - total) };
   }
-  const api = Object.freeze({ integer, amount, estimate, distribute, purchaseCosts, quoteCosts });
+  function pendingImportPurchases(snapshot) {
+    const assigned = new Map();
+    for (const c of snapshot.contents) assigned.set(c.line_id, (assigned.get(c.line_id) || 0) + Number(c.qty));
+    const grouped = new Map();
+    for (const line of snapshot.lines) {
+      if (!grouped.has(line.purchase_id)) grouped.set(line.purchase_id, []);
+      grouped.get(line.purchase_id).push({ ...line, assignedQty: assigned.get(line.id) || 0, remainingQty: Math.max(0, Number(line.qty) - (assigned.get(line.id) || 0)) });
+    }
+    return snapshot.purchases.map(purchase => {
+      const lines = grouped.get(purchase.id) || [];
+      return { purchase, lines: lines.filter(l => l.remainingQty > 0), totalQty: lines.reduce((s, l) => s + Number(l.qty), 0),
+        assignedQty: lines.reduce((s, l) => s + l.assignedQty, 0), remainingQty: lines.reduce((s, l) => s + l.remainingQty, 0) };
+    }).filter(p => p.remainingQty > 0);
+  }
+  const api = Object.freeze({ integer, amount, estimate, distribute, purchaseCosts, quoteCosts, pendingImportPurchases });
   if (typeof module === 'object' && module.exports) module.exports = api;
   else host.ProcurementData = api;
 })(typeof window === 'object' ? window : globalThis);

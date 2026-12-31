@@ -45,5 +45,13 @@
 .proc-package {padding:12px 0;border-bottom:1px solid var(--admin-line);}
 .proc-package strong {overflow-wrap:anywhere;}
 .proc-preview {padding:14px;margin:16px 0;border-left:3px solid var(--admin-red);background:var(--admin-white);line-height:1.7;}
+.proc-pending-purchase {padding:18px 0;border-top:1px solid var(--admin-line);}
+.proc-pending-heading {display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;}
+.proc-pending-heading>div {min-width:0;overflow-wrap:anywhere;}
+.proc-pending-heading h3 {margin:0;font-size:15px;}
+.proc-pending-heading>strong {font-size:12px;font-variant-numeric:tabular-nums;}
+.proc-pending-lines {padding-left:18px;margin:14px 0;}
+.proc-pending-lines li {margin:8px 0;overflow-wrap:anywhere;}
+.proc-pending-lines li strong {display:block;font-size:11px;font-weight:500;color:var(--admin-muted);}
 .proc-empty {padding:30px 20px;background:var(--admin-white);border:1px solid var(--admin-line);line-height:1.7;}
 @media(max-width:700px){.proc-grid,.proc-metrics,.proc-fields,.proc-line .proc-fields {grid-template-columns:1fr;}.proc-dialog header,.proc-form{padding:16px;}.proc-metrics article strong{font-size:27px;}.proc-actions .admin-button{flex:1;}.proc-toolbar .admin-search{min-width:0;flex-basis:100%;}.proc-toolbar select{width:100%;}}
