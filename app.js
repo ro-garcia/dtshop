@@ -16,6 +16,9 @@
   const searchInput = document.getElementById("productSearch");
   const sortSelect = document.getElementById("sortSelect");
   const grid = document.getElementById("productGrid");
+  const pagination = document.getElementById("catalogPagination");
+  const pageSize = 20;
+  let catalogPage = 1;
   const resultCount = document.getElementById("resultCount");
   const emptyState = document.getElementById("emptyState");
   const productDialog = document.getElementById("productDialog");
@@ -145,6 +148,18 @@
   }
 
   function applyFilters() {
+    catalogPage = 1;
+    renderCatalog();
+  }
+  function renderPagination(totalPages) {
+    pagination.hidden = totalPages < 2;
+    if (pagination.hidden) { pagination.replaceChildren(); return; }
+    const pageButton = (page, label, current = false) => '<button type="button" data-catalog-page="' + page + '" aria-controls="productGrid" aria-label="' + (current ? 'Página ' + page + ', actual' : 'Ir a la página ' + page) + '"' + (current ? ' aria-current="page"' : '') + '>' + label + '</button>';
+    const pages = [...new Set([1, totalPages, catalogPage - 1, catalogPage, catalogPage + 1])].filter(p => p >= 1 && p <= totalPages).sort((a, b) => a - b);
+    const numbers = pages.map((page, index) => (index && page - pages[index - 1] > 1 ? '<span aria-hidden="true">…</span>' : '') + pageButton(page, page, page === catalogPage)).join('');
+    pagination.innerHTML = '<button type="button" data-catalog-page="' + (catalogPage - 1) + '" aria-controls="productGrid"' + (catalogPage === 1 ? ' disabled' : '') + '>Anterior</button>' + numbers + '<button type="button" data-catalog-page="' + (catalogPage + 1) + '" aria-controls="productGrid"' + (catalogPage === totalPages ? ' disabled' : '') + '>Siguiente</button><p>Página ' + catalogPage + ' de ' + totalPages + ' · 20 prendas por página</p>';
+  }
+  function renderCatalog() {
     document.querySelectorAll('[data-category-link]').forEach(link=>{
       const selected=link.dataset.categoryLink===activeFilter;
       link.classList.toggle('is-selected',selected);
@@ -155,17 +170,21 @@
       document.getElementById('emptyTitle').textContent = 'No pudimos cargar la colección.';
       document.getElementById('emptyCopy').textContent = 'Comprueba tu conexión y recarga la página.';
       grid.hidden = true; emptyState.hidden = false;
+      pagination.hidden = true; pagination.replaceChildren();
       return;
     }
     const query = searchInput.value.trim().toLocaleLowerCase("es");
-    let visibleCount = 0;
-    cards.forEach((card) => {
+    const matching = Array.from(grid.querySelectorAll('.product-card')).filter((card) => {
       const categoryMatch = activeFilter === "all" || card.dataset.category === activeFilter;
       const queryMatch = !query || card.dataset.search.toLocaleLowerCase("es").includes(query) || card.querySelector("h3").textContent.toLocaleLowerCase("es").includes(query);
-      card.hidden = !(categoryMatch && queryMatch);
-      if (!card.hidden) visibleCount += 1;
+      return categoryMatch && queryMatch;
     });
-    resultCount.textContent = visibleCount + (visibleCount === 1 ? " pieza" : " piezas");
+    const visibleCount = matching.length, totalPages = Math.ceil(visibleCount / pageSize);
+    catalogPage = Math.max(1, Math.min(catalogPage, totalPages));
+    const start = (catalogPage - 1) * pageSize, pageCards = new Set(matching.slice(start, start + pageSize));
+    cards.forEach(card => { card.hidden = !pageCards.has(card); });
+    resultCount.textContent = visibleCount > pageSize ? (start + 1) + '–' + Math.min(start + pageSize, visibleCount) + ' de ' + visibleCount + ' piezas' : visibleCount + (visibleCount === 1 ? " pieza" : " piezas");
+    renderPagination(totalPages);
     const totalCount = document.querySelector('[data-filter="all"] span');
     if (totalCount) totalCount.textContent = String(cards.length).padStart(2, "0");
     emptyState.hidden = visibleCount !== 0;
@@ -185,6 +204,15 @@
       }
     }
   }
+
+  pagination.addEventListener('click', e => {
+    const button = e.target.closest('[data-catalog-page]'); if (!button || button.disabled) return;
+    const page = Number(button.dataset.catalogPage); if (!Number.isInteger(page) || page < 1 || page === catalogPage) return;
+    catalogPage = page; renderCatalog();
+    const title = document.getElementById('collectionTitle');
+    title.focus({ preventScroll: true });
+    title.scrollIntoView({ behavior: 'instant', block: 'start' });
+  });
 
   function setCatalogView(view) {
     activeCatalogView = view === "look" ? "look" : "product";
@@ -262,6 +290,7 @@
       return Number(a.dataset.order) - Number(b.dataset.order);
     });
     sorted.forEach((card) => grid.appendChild(card));
+    applyFilters();
   });
   document.getElementById("resetFilters").addEventListener("click", () => {
     activeFilter = "all";
